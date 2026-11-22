@@ -1,5 +1,4 @@
 import csv
-import std.map
 import std.array
 import std.bytes
 import std.parse
@@ -10,14 +9,14 @@ pub struct Report { ok: bool, output: string, line: i32, error: string }
 // receives these owners together, then takes the totals and group order apart.
 struct Summary {
     ok: bool,
-    totals: map.Map,
+    totals: Map<string, i64>,
     groups: []string,
     line: i32,
     error: string,
 }
 
 fn invalid(line: i32, move message: string) -> Summary {
-    Summary { ok: false, totals: map.new(), groups: [], line: line, error: message }
+    Summary { ok: false, totals: Map<string, i64>::new(), groups: [], line: line, error: message }
 }
 
 fn decimal(value: string) -> parse.Integer {
@@ -44,22 +43,22 @@ fn aggregate(source: string, group_column: string, sum_column: string) -> Summar
     header := csv.next(&mut input)
     if !header.ok { return invalid(header.line, move header.error) }
     if header.done { return invalid(1, "CSV header is missing") }
-    mut seen := map.new()
+    mut seen := Map<string, i64>::new()
     mut group_index := -1
     mut sum_index := -1
     header_count := header.fields.len
     mut column := 0
     for name in move header.fields {
         if name.len == 0 { return invalid(1, "empty column name") }
-        if map.contains(&seen, name) { return invalid(1, "duplicate column: " + name) }
+        if seen.contains(name) { return invalid(1, "duplicate column: " + name) }
         if name == group_column { group_index = column }
         if name == sum_column { sum_index = column }
-        map.put(&mut seen, move name, i64(column))
+        seen.put(move name, i64(column))
         column += 1
     }
     if group_index < 0 { return invalid(1, "column not found: " + group_column) }
     if sum_index < 0 { return invalid(1, "column not found: " + sum_column) }
-    mut totals := map.new()
+    mut totals := Map<string, i64>::new()
     while true {
         mut row := csv.next(&mut input)
         if !row.ok { return invalid(row.line, move row.error) }
@@ -76,25 +75,25 @@ fn aggregate(source: string, group_column: string, sum_column: string) -> Summar
         last := row.fields.len - 1
         row.fields.swap(group_index, last)
         group := row.fields.pop()
-        previous := map.get_or(&totals, group, 0)
+        previous := totals.get_or(group, 0)
         if !fits(previous, amount.value) { return invalid(row.line, "group total exceeds i64 range") }
-        map.put(&mut totals, move group, previous + amount.value)
+        totals.put(move group, previous + amount.value)
     }
-    groups := map.keys(&totals)
+    groups := totals.keys()
     Summary { ok: true, totals: totals, groups: groups, line: 0, error: "" }
 }
 
 fn render(move summary: Summary) -> string {
     totals := summary.totals
     mut groups := summary.groups
-    array.sort_strings(&mut groups)
+    array.sort<string>(&mut groups)
     mut output: []u8 = []
     bytes.append_utf8(&mut output, "group,total")
     for group in groups {
         output.push(10)
         csv.write_field(&mut output, group)
         output.push(44)
-        bytes.append_utf8(&mut output, map.get_or(&totals, group, 0).str())
+        bytes.append_utf8(&mut output, totals.get_or(group, 0).str())
     }
     bytes.decode(&output).unwrap()
 }

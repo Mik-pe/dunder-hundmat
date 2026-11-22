@@ -118,13 +118,13 @@ unsafe fn active(registry: &Registry, window: Window) -> ptr {
 }
 
 unsafe fn name(r: &state.Renderer) -> string {
-    mut bytes: []i32 = []
+    mut bytes: []u8 = []
     for i in 0..256 {
         byte := r.properties.deviceName[i]
         if byte == 0 { break }
-        bytes.push(i32(byte))
+        bytes.push(byte)
     }
-    sys.decode_utf8(&bytes).value
+    sys.decode_u8(&bytes).value
 }
 pub fn device_name(window: Window) -> string {
     unsafe {

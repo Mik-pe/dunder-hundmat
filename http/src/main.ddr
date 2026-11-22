@@ -1,4 +1,4 @@
-capability network, filesystem
+capability network, filesystem, stdio
 
 import std.fs as fs
 import std.net as net

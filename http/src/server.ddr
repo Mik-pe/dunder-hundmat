@@ -60,7 +60,7 @@ fn close_conn(
     state.tx_end[slot] = 0
     state.close_after_tx[slot] = 0
     state.active_conns -= 1
-    unused := net.set_close(&mut streams, slot)
+    unused := streams.close(slot)
     if state.pending_tx == 0 && tx_arena.len > 0 {
         tx_arena.clear()
     }
@@ -91,9 +91,9 @@ fn send_or_queue(
     state: &mut ConnState,
     tx_arena: &mut []u8,
 ) -> bool {
-    wr := net.set_write_range(&streams, slot, &tx_scratch, 0, tx_scratch.len)
-    if wr.ok {
-        sent := i32(wr.count)
+    wr := streams.write_range(slot, &tx_scratch, 0, tx_scratch.len)
+    if wr.is_ok() {
+        sent := i32(wr.unwrap())
         if sent == tx_scratch.len { return true }
         off := tx_arena.len
         bytes.extend_range(&mut tx_arena, &tx_scratch, sent, tx_scratch.len)
@@ -103,7 +103,7 @@ fn send_or_queue(
         if !keep_alive { state.close_after_tx[slot] = 1 }
         return true
     }
-    if wr.would_block {
+    if wr.is_err() && wr.unwrap_err().is_would_block() {
         off := tx_arena.len
         bytes.extend(&mut tx_arena, &tx_scratch)
         state.tx_off[slot] = off
@@ -277,12 +277,12 @@ fn read_slot(
         if avail < chunk { chunk = avail }
 
         io_scratch.clear()
-        rr := net.set_read_append(&streams, slot, &mut io_scratch, chunk)
-        if !rr.ok {
-            if rr.would_block { break }
+        rr := streams.read_append(slot, &mut io_scratch, chunk)
+        if rr.is_err() {
+            if rr.unwrap_err().is_would_block() { break }
             return 0
         }
-        if rr.eof {
+        if rr.unwrap_or(-1) == 0 {
             saw_eof = true
             break
         }
@@ -312,14 +312,14 @@ fn drain_tx(
         rem := state.tx_end[slot] - state.tx_off[slot]
         mut chunk := 65536
         if rem < chunk { chunk = rem }
-        wr := net.set_write_range(&streams, slot, &tx_arena, state.tx_off[slot], chunk)
-        if !wr.ok {
-            if wr.would_block { break }
+        wr := streams.write_range(slot, &tx_arena, state.tx_off[slot], chunk)
+        if wr.is_err() {
+            if wr.unwrap_err().is_would_block() { break }
             close_conn(slot, &mut state, &mut streams, &mut tx_arena)
             return
         }
-        if wr.count == 0 { break }
-        state.tx_off[slot] += i32(wr.count)
+        if wr.unwrap() == 0 { break }
+        state.tx_off[slot] += i32(wr.unwrap())
         state.last_active_ms[slot] = now
     }
 
@@ -347,20 +347,20 @@ fn accept_pending(
     state: &mut ConnState,
 ) {
     for _ in 0..32 {
-        ares := net.accept(&listener)
-        if !ares.ok {
-            if ares.would_block { break }
+        ares := listener.accept()
+        if ares.is_err() {
+            if ares.unwrap_err().is_would_block() { break }
             break
         }
-        mut client := ares.stream
+        mut client := ares.unwrap()
         if state.active_conns >= max_conns() {
-            unused_w := net.write_range(&client, &busy_reply, 0, busy_reply.len)
-            unused_c := net.close(&mut client)
+            unused_w := client.write_range(&busy_reply, 0, busy_reply.len)
+            unused_c := client.close()
             continue
         }
-        unused_nb := net.set_nonblocking(&client, true)
-        unused_nd := net.set_nodelay(&client, true)
-        slot := net.set_insert(&mut streams, move client)
+        unused_nb := client.set_nonblocking(true)
+        unused_nd := client.set_nodelay(true)
+        slot := streams.insert(move client)
         ensure_slot_capacity(slot, &mut state, &mut rx_slab)
         state.active[slot] = 1
         state.rx_pos[slot] = 0
@@ -374,25 +374,25 @@ fn accept_pending(
 }
 
 pub fn serve(config: ServerConfig) -> ServerStats {
-    lres := net.listen(config.host, config.port, 128)
-    if !lres.ok {
-        return ServerStats { ok: false, error: lres.error, port: 0, requests_served: 0 }
+    lres := net.TcpListener::listen(config.host, config.port, 128)
+    if lres.is_err() {
+        return ServerStats { ok: false, error: lres.unwrap_err().code(), port: 0, requests_served: 0 }
     }
-    mut listener := lres.listener
-    defer { unused_l := net.close_listener(&mut listener) }
+    mut listener := lres.unwrap()
+    defer { unused_l := listener.close() }
 
-    st_nb := net.set_listener_nonblocking(&listener, true)
+    st_nb := listener.set_nonblocking(true)
     if !st_nb.ok {
         return ServerStats { ok: false, error: st_nb.error, port: 0, requests_served: 0 }
     }
-    bound_port := net.local_port(&listener)
+    bound_port := listener.local_port()
     if config.announce_listening {
         print("LISTENING " + bound_port.str())
     }
 
-    mut streams := net.stream_set()
-    defer { net.set_close_all(&mut streams) }
-    mut pollset := net.poll_set()
+    mut streams := net.StreamSet::new()
+    defer { streams.close_all() }
+    mut pollset := net.PollSet::new()
     mut poll_slots: []i32 = []
 
     mut rx_slab: []u8 = []
@@ -421,9 +421,9 @@ pub fn serve(config: ServerConfig) -> ServerStats {
             break
         }
 
-        net.poll_clear(&mut pollset)
+        pollset.clear()
         poll_slots.clear()
-        net.poll_add(&mut pollset, net.listener_fd(&listener), net.poll_in())
+        pollset.add(listener.fd(), net.poll_in())
         poll_slots.push(-1)
 
         for slot in 0..state.active.len {
@@ -432,7 +432,7 @@ pub fn serve(config: ServerConfig) -> ServerStats {
                 if state.tx_off[slot] < state.tx_end[slot] {
                     want = net.poll_out()
                 }
-                net.poll_add(&mut pollset, net.set_fd(&streams, slot), want)
+                pollset.add(streams.fd(slot), want)
                 poll_slots.push(slot)
             }
         }
@@ -445,10 +445,10 @@ pub fn serve(config: ServerConfig) -> ServerStats {
             timeout_ms = q
         }
 
-        pr := net.poll(&mut pollset, timeout_ms)
-        if !pr.ok {
-            if pr.error == 4 { continue }
-            return ServerStats { ok: false, error: pr.error, port: bound_port, requests_served: state.requests_served }
+        pr := pollset.poll(timeout_ms)
+        if pr.is_err() {
+            if pr.unwrap_err().code() == 4 { continue }
+            return ServerStats { ok: false, error: pr.unwrap_err().code(), port: bound_port, requests_served: state.requests_served }
         }
 
         now := sys.now_ms()

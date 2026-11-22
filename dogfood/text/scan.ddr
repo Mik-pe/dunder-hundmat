@@ -23,11 +23,11 @@ pub fn width_at(text: string, index: i32) -> i32 {
 // Decode at a byte boundary using the public byte-indexing operations.
 pub fn rune_at(text: string, index: i32) -> rune {
     width := width_at(text, index)
-    mut value := text[index]
+    mut value := i32(text[index])
     if width == 2 { value = value % 32 }
     if width == 3 { value = value % 16 }
     if width == 4 { value = value % 8 }
-    for i in 1..width { value = value * 64 + text[index + i] % 64 }
+    for i in 1..width { value = value * 64 + i32(text[index + i]) % 64 }
     rune(value)
 }
 

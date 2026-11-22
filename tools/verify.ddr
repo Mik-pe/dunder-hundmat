@@ -1,4 +1,4 @@
-capability process, network, filesystem
+capability process, network, filesystem, stdio
 
 import .common as common
 import .test_graphics as test_graphics
@@ -10,12 +10,12 @@ import std.text as text
 import sys
 
 fn run_dunder_tests(compiler: string, suite_path: string, move out_path: string) -> bool {
-    mut cmd := process.command(compiler.clone(), ["test", suite_path.clone(), "-o", out_path])
-    process.set_timeout(&mut cmd, 120000)
-    res := process.exec(&cmd)
-    if res.stdout.len > 0 { print(text.trim(process.stdout_text(&res))) }
-    if !process.succeeded(&res) {
-        return common.fail("dunder test failed on " + suite_path + ": " + process.stderr_text(&res))
+    mut cmd := process.Command::new(compiler.clone(), ["test", suite_path.clone(), "-o", out_path])
+    cmd.set_timeout(120000)
+    res := cmd.exec()
+    if res.stdout.len > 0 { print(text.trim(res.stdout_text())) }
+    if !res.succeeded() {
+        return common.fail("dunder test failed on " + suite_path + ": " + res.stderr_text())
     }
     true
 }

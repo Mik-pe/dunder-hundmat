@@ -81,7 +81,7 @@ fn response_uses_named_body_views_without_prefix_or_suffix() {
     text := "prefixå🌍suffix"
     unicode := &text[6..12]
     out.clear()
-    response.write_slice(&mut out, 200, "text/plain; charset=utf-8", &unicode, false, true)
+    response.write_slice(&mut out, 200, "text/plain; charset=utf-8", unicode.as_bytes(), false, true)
     assert(bytes.equals_text(&out, 0, out.len, "HTTP/1.1 200 OK\r\nContent-Length: 6\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: keep-alive\r\nServer: dunder-http\r\n\r\nå🌍"))
 }
 
@@ -117,13 +117,13 @@ fn response_head_and_static_confinement() {
     assert(bytes.equals_text(&out, 0, 17, "HTTP/1.1 404 Not "))
 
     // Verify server.serve reports AddressInUse (48) cleanly when port is already bound.
-    lres := net.listen(net.loopback(), 0, 8)
-    assert(lres.ok)
-    mut occupied := lres.listener
-    defer { unused_l := net.close_listener(&mut occupied) }
+    lres := net.TcpListener::listen(net.loopback(), 0, 8)
+    assert(lres.is_ok())
+    mut occupied := lres.unwrap()
+    defer { unused_l := occupied.close() }
     busy := server.serve(server.ServerConfig {
         host: net.loopback(),
-        port: net.local_port(&occupied),
+        port: occupied.local_port(),
         has_doc_root: false,
         doc_root: fs.ReadDir::grant(""),
         idle_timeout_ms: 1000,

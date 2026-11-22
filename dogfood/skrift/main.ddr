@@ -1,3 +1,4 @@
+capability filesystem, stdio
 // Metal graphics showcase consuming `dunder-skrift` via `dunder.toml` [dependencies].
 // Opens a live macOS Metal window rendering TrueType, OpenType CFF, TTC collections,
 // GPOS kerning, and variable font instances plus an enlarged pixel-grid coverage inspector.

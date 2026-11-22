@@ -1,3 +1,4 @@
+capability stdio, filesystem
 import sys
 import report
 

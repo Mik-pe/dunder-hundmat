@@ -1,3 +1,4 @@
+capability filesystem
 import sys
 
 enum Command { Move(i32, i32), Print(string), Stop }
@@ -17,17 +18,16 @@ fn evaluate(command: Command) -> i32 {
 }
 
 @test {
-    (sys.ReadResult.Ok("hello")) -> "hello"
+    (.Ok("hello")) -> "hello"
     (.Err(.NotFound)) -> "missing"
-    (.Err(.Other(12345))) -> "OS error 12345"
+    (.Err(.PermissionDenied)) -> "permission denied"
 }
-fn describe(result: sys.ReadResult) -> string {
+fn describe(result: Result<string, sys.IoError>) -> string {
     match result {
         .Ok(text) => text.clone(),
         .Err(error) => {
             match error {
                 .NotFound => "missing",
-                .Other(code) => "OS error " + code.str(),
                 _ => sys.io_error_message(error),
             }
         },

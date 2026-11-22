@@ -1,3 +1,4 @@
+capability stdio
 import ..graphics.vulkan as vulkan
 import sys
 import options

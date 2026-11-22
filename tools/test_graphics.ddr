@@ -1,4 +1,4 @@
-capability process, filesystem
+capability process, filesystem, stdio
 
 import .common as common
 import std.bytes as bytes
@@ -52,14 +52,14 @@ fn check_elf(image: &[]u8, machine: i32, interpreter: string) -> bool {
 }
 
 fn build_isolated(compiler: string, move args: []string, work: string, expect_fail: bool, out_stderr: &mut string) -> bool {
-    mut cmd := process.command(compiler.clone(), move args)
-    process.set_cwd(&mut cmd, work.clone())
-    process.set_env(&mut cmd, "PATH", "/no-external-tools")
-    process.set_timeout(&mut cmd, 60000)
-    res := process.exec(&cmd)
-    err_txt := process.stderr_text(&res)
+    mut cmd := process.Command::new(compiler.clone(), move args)
+    cmd.set_cwd(work.clone())
+    cmd.set_env("PATH", "/no-external-tools")
+    cmd.set_timeout(60000)
+    res := cmd.exec()
+    err_txt := res.stderr_text()
     out_stderr = err_txt
-    if text.find(out_stderr, "VUID-") >= 0 || text.find(out_stderr, "Validation Error") >= 0 {
+    if text.contains(out_stderr, "VUID-") || text.contains(out_stderr, "Validation Error") {
         return common.fail("graphics validation error: " + out_stderr)
     }
     if expect_fail {
@@ -68,26 +68,26 @@ fn build_isolated(compiler: string, move args: []string, work: string, expect_fa
         }
         return true
     }
-    if !process.succeeded(&res) {
+    if !res.succeeded() {
         return common.fail("build failed: " + out_stderr)
     }
     true
 }
 
 fn run_checked(program: string, move args: []string, work: string, env_key: string, env_val: string, out_stdout: &mut string) -> bool {
-    mut cmd := process.command(program.clone(), move args)
-    process.set_cwd(&mut cmd, work.clone())
-    if env_key.len > 0 { process.set_env(&mut cmd, env_key.clone(), env_val.clone()) }
-    process.set_timeout(&mut cmd, 60000)
-    res := process.exec(&cmd)
-    err_txt := process.stderr_text(&res)
-    if !process.succeeded(&res) {
-        return common.fail(program + " exited " + res.code.str() + ": " + process.stdout_text(&res) + err_txt)
+    mut cmd := process.Command::new(program.clone(), move args)
+    cmd.set_cwd(work.clone())
+    if env_key.len > 0 { cmd.set_env(env_key.clone(), env_val.clone()) }
+    cmd.set_timeout(60000)
+    res := cmd.exec()
+    err_txt := res.stderr_text()
+    if !res.succeeded() {
+        return common.fail(program + " exited " + res.code.str() + ": " + res.stdout_text() + err_txt)
     }
-    if text.find(err_txt, "VUID-") >= 0 || text.find(err_txt, "Validation Error") >= 0 {
+    if text.contains(err_txt, "VUID-") || text.contains(err_txt, "Validation Error") {
         return common.fail("graphics validation error: " + err_txt)
     }
-    out_stdout = process.stdout_text(&res)
+    out_stdout = res.stdout_text()
     true
 }
 
@@ -138,11 +138,11 @@ pub fn run_suite(compiler: string, root: string, live_graphics: bool) -> bool {
     mut stderr := ""
 
     if !build_isolated(compiler, ["build", triangle.clone(), "-o", unexpected.clone(), "--target", "arm64-macos"], work, true, &mut stderr) { return false }
-    if text.find(stderr, "requires the selected native platform") < 0 || sys.metadata(unexpected).ok {
+    if !text.contains(stderr, "requires the selected native platform") || sys.metadata(unexpected).ok {
         return common.fail("Vulkan build on macOS was not cleanly rejected")
     }
     if !build_isolated(compiler, ["build", metal.clone(), "-o", unexpected.clone(), "--target", "arm64-linux"], work, true, &mut stderr) { return false }
-    if text.find(stderr, "requires the selected native platform") < 0 || sys.metadata(unexpected).ok {
+    if !text.contains(stderr, "requires the selected native platform") || sys.metadata(unexpected).ok {
         return common.fail("Metal build on Linux was not cleanly rejected")
     }
 
@@ -164,7 +164,7 @@ pub fn run_suite(compiler: string, root: string, live_graphics: bool) -> bool {
     mac_app := work + "/Triangle.app"
     if !build_isolated(compiler, ["build", metal.clone(), "-o", mac_app.clone(), "--target", "arm64-macos", "--app"], work, false, &mut stderr) { return false }
     plist := sys.read_text(mac_app + "/Contents/Info.plist")
-    if !plist.ok || text.find(plist.value, "<key>CFBundleExecutable</key>") < 0 || text.find(plist.value, "<string>Triangle</string>") < 0 {
+    if !plist.ok || !text.contains(plist.value, "<key>CFBundleExecutable</key>") || !text.contains(plist.value, "<string>Triangle</string>") {
         return common.fail("Triangle.app Info.plist missing CFBundleExecutable=Triangle")
     }
     bin_meta := sys.metadata(mac_app + "/Contents/MacOS/Triangle")

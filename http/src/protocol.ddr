@@ -114,17 +114,17 @@ pub fn parse_request(buf: &[]u8, start: i32, end: i32) -> ParsedRequest {
     assert(start >= 0 && start <= end && end <= buf.len)
     if start == end { return incomplete() }
 
-    header_end := bytes.find_double_crlf(&buf, start, end)
+    header_end := bytes.find_double_crlf(&buf, start, end).unwrap_or(-1)
     if header_end < 0 {
         if end - start > max_header_bytes() { return error_result(431) }
         return incomplete()
     }
     if header_end - start > max_header_bytes() { return error_result(431) }
 
-    line_end := bytes.find_crlf(&buf, start, header_end + 2)
+    line_end := bytes.find_crlf(&buf, start, header_end + 2).unwrap_or(-1)
     if line_end < 0 { return error_result(400) }
 
-    sp1 := bytes.find_byte(&buf, start, line_end, b' ')
+    sp1 := bytes.find_byte(&buf, start, line_end, b' ').unwrap_or(-1)
     if sp1 <= start { return error_result(400) }
     for i in start..sp1 {
         if !is_token_byte(buf[i]) { return error_result(400) }
@@ -134,7 +134,7 @@ pub fn parse_request(buf: &[]u8, start: i32, end: i32) -> ParsedRequest {
     else if bytes.equals_text(&buf, start, sp1, "HEAD") { method = method_head() }
     else if bytes.equals_text(&buf, start, sp1, "POST") { method = method_post() }
 
-    sp2 := bytes.find_byte(&buf, sp1 + 1, line_end, b' ')
+    sp2 := bytes.find_byte(&buf, sp1 + 1, line_end, b' ').unwrap_or(-1)
     if sp2 <= sp1 + 1 { return error_result(400) }
     target_start := sp1 + 1
     target_end := sp2
@@ -146,7 +146,7 @@ pub fn parse_request(buf: &[]u8, start: i32, end: i32) -> ParsedRequest {
 
     mut path_end := target_end
     mut query_start := target_end
-    qmark := bytes.find_byte(&buf, target_start, target_end, b'?')
+    qmark := bytes.find_byte(&buf, target_start, target_end, b'?').unwrap_or(-1)
     if qmark >= 0 {
         path_end = qmark
         query_start = qmark + 1
@@ -170,12 +170,12 @@ pub fn parse_request(buf: &[]u8, start: i32, end: i32) -> ParsedRequest {
 
     mut cursor := line_end + 2
     while cursor < header_end {
-        next_crlf := bytes.find_crlf(&buf, cursor, header_end + 2)
+        next_crlf := bytes.find_crlf(&buf, cursor, header_end + 2).unwrap_or(-1)
         if next_crlf < 0 { return error_result(400) }
         header_count += 1
         if header_count > max_headers() { return error_result(431) }
 
-        colon := bytes.find_byte(&buf, cursor, next_crlf, b':')
+        colon := bytes.find_byte(&buf, cursor, next_crlf, b':').unwrap_or(-1)
         if colon <= cursor { return error_result(400) }
         for i in cursor..colon {
             if !is_token_byte(buf[i]) { return error_result(400) }

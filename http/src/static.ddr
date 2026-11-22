@@ -37,21 +37,16 @@ pub fn serve(dir: &fs.ReadDir, path: &[]u8, is_head: bool, keep_alive: bool, out
         decoded.unwrap_or_default()
     } else { "index.html" }
 
-    opened := dir.resolve_read(rel)
-    if !opened.ok {
-        response.write_error(&mut out, 404, is_head, keep_alive)
-        return
+    file := match dir.resolve_read(rel) {
+        .Ok(file) => file,
+        .Err(_) => { response.write_error(&mut out, 404, is_head, keep_alive); return },
     }
-
-    loaded := opened.file.read_bytes_limit(max_static_file_bytes())
-    if !loaded.ok {
-        if loaded.error == 27 {
-            response.write_error(&mut out, 413, is_head, keep_alive)
-        } else {
-            response.write_error(&mut out, 404, is_head, keep_alive)
-        }
-        return
+    body := match file.read_bytes_limit(max_static_file_bytes()) {
+        .Ok(data) => data,
+        .Err(error) => {
+            response.write_error(&mut out, if error.code() == 27 { 413 } else { 404 }, is_head, keep_alive)
+            return
+        },
     }
-
-    response.write_slice(&mut out, 200, mime_type(rel), &loaded.value, is_head, keep_alive)
+    response.write_slice(&mut out, 200, mime_type(rel), &body, is_head, keep_alive)
 }

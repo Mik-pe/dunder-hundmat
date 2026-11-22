@@ -1,4 +1,4 @@
-capability filesystem
+capability filesystem, stdio
 
 import std.fs as fs
 import sys

@@ -132,7 +132,7 @@ fn glyph(code: i32) -> [i32; 7] {
 }
 fn label(vertices: &mut []f32, canvas: Canvas, x: f64, y: f64, text: string, pixel: f64, color: vulkan.Color) {
     for index in 0..text.len {
-        rows := glyph(text[index])
+        rows := glyph(i32(text[index]))
         for row in 0..7 {
             for column in 0..5 {
                 if rows[row].shr(4 - column).bit_and(1) == 1 {

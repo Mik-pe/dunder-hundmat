@@ -1,4 +1,4 @@
-capability process, network, filesystem
+capability process, network, filesystem, stdio
 
 import .common as common
 import std.array as array
@@ -55,15 +55,15 @@ fn parse_nonneg_ascii(buf: &[]u8, start: i32, end: i32) -> i32 {
 
 fn parse_one_http_from_buf(buf: &mut []u8, is_head: bool, out: &mut HttpResp) -> i32 {
     // Returns: 0 = need more bytes, 1 = parsed one complete response, -1 = protocol error
-    hdr_end := bytes.find_double_crlf(&buf, 0, buf.len)
+    hdr_end := bytes.find_double_crlf(&buf, 0, buf.len).unwrap_or(-1)
     if hdr_end < 0 { return 0 }
 
-    first_crlf := bytes.find_crlf(&buf, 0, hdr_end)
+    first_crlf := bytes.find_crlf(&buf, 0, hdr_end).unwrap_or(-1)
     mut status_end := hdr_end
     if first_crlf >= 0 { status_end = first_crlf }
-    sp1 := bytes.find_byte(&buf, 0, status_end, b' ')
+    sp1 := bytes.find_byte(&buf, 0, status_end, b' ').unwrap_or(-1)
     if sp1 < 0 || sp1 + 4 > status_end { return -1 }
-    mut sp2 := bytes.find_byte(&buf, sp1 + 1, status_end, b' ')
+    mut sp2 := bytes.find_byte(&buf, sp1 + 1, status_end, b' ').unwrap_or(-1)
     if sp2 < 0 { sp2 = status_end }
     st_code := parse_nonneg_ascii(&buf, sp1 + 1, sp2)
     if st_code < 100 { return -1 }
@@ -74,9 +74,9 @@ fn parse_one_http_from_buf(buf: &mut []u8, is_head: bool, out: &mut HttpResp) ->
     if first_crlf >= 0 {
         mut line_start := first_crlf + 2
         while line_start < hdr_end {
-            mut line_end := bytes.find_crlf(&buf, line_start, hdr_end)
+            mut line_end := bytes.find_crlf(&buf, line_start, hdr_end).unwrap_or(-1)
             if line_end < 0 { line_end = hdr_end }
-            colon := bytes.find_byte(&buf, line_start, line_end, b':')
+            colon := bytes.find_byte(&buf, line_start, line_end, b':').unwrap_or(-1)
             if colon < 0 { return -1 }
             mut val_start := colon + 1
             while val_start < line_end && (buf[val_start] == b' ' || buf[val_start] == b'\t') {
@@ -125,7 +125,7 @@ fn parse_one_http_from_buf(buf: &mut []u8, is_head: bool, out: &mut HttpResp) ->
 
 fn read_response(stream: &net.TcpStream, rx_buf: &mut []u8, is_head: bool, timeout_ms: i64) -> HttpResp {
     mut resp := empty_resp()
-    mut ps := net.poll_set()
+    mut ps := net.PollSet::new()
     deadline := sys.now_ms() + timeout_ms
     while true {
         state := parse_one_http_from_buf(&mut rx_buf, is_head, &mut resp)
@@ -133,17 +133,17 @@ fn read_response(stream: &net.TcpStream, rx_buf: &mut []u8, is_head: bool, timeo
         if state < 0 { return empty_resp() }
         rem := deadline - sys.now_ms()
         if rem <= 0 { return empty_resp() }
-        net.poll_clear(&mut ps)
-        net.poll_add(&mut ps, net.stream_fd(&stream), net.poll_in())
+        ps.clear()
+        ps.add(stream.fd(), net.poll_in())
         mut wait_ms := 200
         if rem < i64(wait_ms) { wait_ms = i32(rem) }
-        _ := net.poll(&mut ps, wait_ms)
-        rd := net.read_append(&stream, &mut rx_buf, 65536)
-        if !rd.ok {
-            if rd.would_block { continue }
+        _ := ps.poll(wait_ms)
+        rd := stream.read_append(&mut rx_buf, 65536)
+        if rd.is_err() {
+            if rd.unwrap_err().is_would_block() { continue }
             return empty_resp()
         }
-        if rd.eof {
+        if rd.unwrap_or(-1) == 0 {
             if parse_one_http_from_buf(&mut rx_buf, is_head, &mut resp) == 1 { return resp }
             return empty_resp()
         }
@@ -154,34 +154,32 @@ fn read_response(stream: &net.TcpStream, rx_buf: &mut []u8, is_head: bool, timeo
 fn send_raw(stream: &net.TcpStream, text_req: string) -> bool {
     mut raw: []u8 = []
     bytes.append_utf8(&mut raw, text_req)
-    net.write_all(&stream, &raw).ok
+    stream.write_all(&raw).ok
 }
 
-fn launch_server(binary: string, work: string, doc_root: string, idle_ms: string, out_port: &mut i32) -> process.SpawnResult {
-    mut cmd := process.command(binary.clone(), ["--host", "127.0.0.1", "--port", "0", "--dir", doc_root.clone(), "--idle-ms", idle_ms.clone()])
-    process.set_cwd(&mut cmd, work.clone())
-    sp := process.spawn(&cmd)
-    if !sp.ok { return sp }
-    mut child := sp.child
-    line := process.read_stdout_line(&mut child, 5000)
-    if !line.ok || !text.starts_with(line.value, "LISTENING ") {
-        _ := process.kill(&mut child)
-        _ := process.wait(&mut child, 2000)
-        return process.SpawnResult { ok: false, child: child, error: 5 }
+fn launch_server(binary: string, work: string, doc_root: string, idle_ms: string, out_port: &mut i32) -> Result<process.Child, sys.IoError> {
+    mut cmd := process.Command::new(binary.clone(), ["--host", "127.0.0.1", "--port", "0", "--dir", doc_root.clone(), "--idle-ms", idle_ms.clone()])
+    cmd.set_cwd(work.clone())
+    mut child := cmd.spawn()?
+    line := child.read_stdout_line(5000).unwrap_or(.None).unwrap_or("")
+    if !text.starts_with(line, "LISTENING ") {
+        _ := child.kill()
+        _ := child.wait(2000)
+        return .Err(sys.IoError::from_code(5))
     }
-    port_parsed := parse.integer(text.trim(line.value[10..line.value.len]))
+    port_parsed := parse.integer(text.trim(line[10..line.len]))
     if !port_parsed.ok || port_parsed.value <= 0 || port_parsed.value > 65535 {
-        _ := process.kill(&mut child)
-        _ := process.wait(&mut child, 2000)
-        return process.SpawnResult { ok: false, child: child, error: 22 }
+        _ := child.kill()
+        _ := child.wait(2000)
+        return .Err(.InvalidArgument)
     }
     out_port = i32(port_parsed.value)
-    process.SpawnResult { ok: true, child: child, error: 0 }
+    .Ok(child)
 }
 
 fn check_concurrent_keepalive(port: i32, workers: i32, reqs_per_worker: i32, benchmark: bool) -> bool {
-    mut streams := net.stream_set()
-    defer { net.set_close_all(&mut streams) }
+    mut streams := net.StreamSet::new()
+    defer { streams.close_all() }
 
     mut req_even: []u8 = []
     bytes.append_utf8(&mut req_even, "GET /healthz HTTP/1.1\r\nHost: localhost\r\n\r\n")
@@ -200,12 +198,12 @@ fn check_concurrent_keepalive(port: i32, workers: i32, reqs_per_worker: i32, ben
     if benchmark { latencies_ms.reserve(workers * reqs_per_worker) }
 
     for _ in 0..workers {
-        c := net.connect(net.loopback(), port)
-        if !c.ok { return common.fail("concurrent client connect failed") }
-        s := c.stream
-        _ := net.set_nodelay(&s, true)
-        _ := net.set_nonblocking(&s, true)
-        slot := net.set_insert(&mut streams, move s)
+        c := net.TcpStream::connect(net.loopback(), port)
+        if c.is_err() { return common.fail("concurrent client connect failed") }
+        s := c.unwrap()
+        _ := s.set_nodelay(true)
+        _ := s.set_nonblocking(true)
+        slot := streams.insert(move s)
         assert(slot == done_counts.len)
         done_counts.push(0)
         tx_sent.push(0)
@@ -216,7 +214,7 @@ fn check_concurrent_keepalive(port: i32, workers: i32, reqs_per_worker: i32, ben
     t_start := sys.now_ms()
     deadline := t_start + 15000
     mut completed_workers := 0
-    mut ps := net.poll_set()
+    mut ps := net.PollSet::new()
     mut scratch: []u8 = []
     mut single_buf: []u8 = []
 
@@ -224,7 +222,7 @@ fn check_concurrent_keepalive(port: i32, workers: i32, reqs_per_worker: i32, ben
         now := sys.now_ms()
         if now > deadline { return common.fail("concurrent keep-alive requests timed out") }
 
-        net.poll_clear(&mut ps)
+        ps.clear()
         mut slot_map: []i32 = []
         for w in 0..workers {
             if done_counts[w] >= reqs_per_worker { continue }
@@ -233,25 +231,25 @@ fn check_concurrent_keepalive(port: i32, workers: i32, reqs_per_worker: i32, ben
             if done_counts[w] % 2 == 1 { target_len = req_odd.len }
             if tx_sent[w] < target_len {
                 if benchmark && tx_sent[w] == 0 { req_started_ms[w] = now }
-                mut wr := net.IoResult { ok: false, would_block: false, eof: false, count: 0, error: 0 }
+                mut wr: Result<i64, sys.IoError> = .Err(.WouldBlock)
                 if done_counts[w] % 2 == 0 {
-                    wr = net.set_write_range(&streams, w, &req_even, tx_sent[w], target_len - tx_sent[w])
+                    wr = streams.write_range(w, &req_even, tx_sent[w], target_len - tx_sent[w])
                 } else {
-                    wr = net.set_write_range(&streams, w, &req_odd, tx_sent[w], target_len - tx_sent[w])
+                    wr = streams.write_range(w, &req_odd, tx_sent[w], target_len - tx_sent[w])
                 }
-                if wr.ok {
-                    tx_sent[w] += i32(wr.count)
-                } else if !wr.would_block {
+                if wr.is_ok() {
+                    tx_sent[w] += i32(wr.unwrap())
+                } else if !wr.is_err() && wr.unwrap_err().is_would_block() {
                     return common.fail("concurrent client write failed")
                 }
                 if tx_sent[w] < target_len { want = want.bit_or(net.poll_out()) }
             }
-            net.poll_add(&mut ps, net.set_fd(&streams, w), want)
+            ps.add(streams.fd(w), want)
             slot_map.push(w)
         }
         if slot_map.len == 0 { break }
 
-        _ := net.poll(&mut ps, 50)
+        _ := ps.poll(50)
         mut now_after: i64 = 0
         if benchmark { now_after = sys.now_ms() }
         for pi in 0..slot_map.len {
@@ -259,8 +257,8 @@ fn check_concurrent_keepalive(port: i32, workers: i32, reqs_per_worker: i32, ben
             w := slot_map[pi]
             if ps.revents[pi].bit_and(net.poll_in().bit_or(net.poll_hup())) != 0 {
                 scratch.clear()
-                rd := net.set_read_append(&streams, w, &mut scratch, 4096 - rx_lens[w])
-                if rd.ok && rd.count > 0 {
+                rd := streams.read_append(w, &mut scratch, 4096 - rx_lens[w])
+                if rd.is_ok() && rd.unwrap() > 0 {
                     base := w * stride
                     for k in 0..scratch.len {
                         rx_bufs_flat[base + rx_lens[w] + k] = scratch[k]
@@ -294,7 +292,7 @@ fn check_concurrent_keepalive(port: i32, workers: i32, reqs_per_worker: i32, ben
                             completed_workers += 1
                         }
                     }
-                } else if !rd.would_block {
+                } else if !rd.is_err() && rd.unwrap_err().is_would_block() {
                     return common.fail("unexpected EOF/error during concurrent keep-alive load")
                 }
             }
@@ -325,9 +323,9 @@ pub fn run_suite_mode(compiler: string, root: string, benchmark: bool) -> bool {
 
     binary := work + "/dunder-http"
     build_res := process.run_in(compiler, ["build", http_dir + "/src/main.ddr", "-o", binary.clone()], http_dir)
-    if build_res.stdout.len > 0 { print(text.trim(process.stdout_text(&build_res))) }
-    if !process.succeeded(&build_res) {
-        return common.fail("failed building dunder-http: " + process.stderr_text(&build_res))
+    if build_res.stdout.len > 0 { print(text.trim(build_res.stdout_text())) }
+    if !build_res.succeeded() {
+        return common.fail("failed building dunder-http: " + build_res.stderr_text())
     }
 
     doc_root := work + "/www"
@@ -349,21 +347,21 @@ pub fn run_suite_mode(compiler: string, root: string, benchmark: bool) -> bool {
 
     mut port := 0
     sp := launch_server(binary, work, doc_root, "5000", &mut port)
-    if !sp.ok { return common.fail("dunder-http failed to launch and announce LISTENING") }
-    mut server := sp.child
+    if sp.is_err() { return common.fail("dunder-http failed to launch and announce LISTENING") }
+    mut server := sp.unwrap()
     defer {
-        _ := process.terminate(&mut server)
-        _ := process.wait(&mut server, 5000)
+        _ := server.terminate()
+        _ := server.wait(5000)
     }
 
     // 1. GET & HEAD /healthz + POST /echo binary + static files + 512 KiB large.bin + /stats via std.json
     {
-        c1 := net.connect(net.loopback(), port)
-        if !c1.ok { return common.fail("connect failed") }
-        mut s := c1.stream
-        defer { _ := net.close(&mut s) }
-        _ := net.set_nodelay(&s, true)
-        _ := net.set_nonblocking(&s, true)
+        c1 := net.TcpStream::connect(net.loopback(), port)
+        if c1.is_err() { return common.fail("connect failed") }
+        mut s := c1.unwrap()
+        defer { _ := s.close() }
+        _ := s.set_nodelay(true)
+        _ := s.set_nonblocking(true)
         mut rx: []u8 = []
 
         if !send_raw(&s, "GET /healthz HTTP/1.1\r\nHost: localhost\r\n\r\n") { return false }
@@ -384,7 +382,7 @@ pub fn run_suite_mode(compiler: string, root: string, benchmark: bool) -> bool {
         mut post_req: []u8 = []
         bytes.append_utf8(&mut post_req, "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/x-test\r\nContent-Length: " + echo_payload.len.str() + "\r\n\r\n")
         bytes.extend(&mut post_req, &echo_payload)
-        if !net.write_all(&s, &post_req).ok { return false }
+        if !s.write_all(&post_req).ok { return false }
         r3 := read_response(&s, &mut rx, false, 5000)
         if !r3.ok || r3.status != 200 || r3.content_type != "application/x-test" || !bytes_equal(&r3.body, &echo_payload) {
             return common.fail("POST /echo binary round-trip failed")
@@ -392,7 +390,7 @@ pub fn run_suite_mode(compiler: string, root: string, benchmark: bool) -> bool {
 
         if !send_raw(&s, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n") { return false }
         r4 := read_response(&s, &mut rx, false, 5000)
-        if !r4.ok || r4.status != 200 || text.find(r4.content_type, "text/html") < 0 || text.find(bytes.decode(&r4.body).unwrap(), "Dunder HTTP") < 0 {
+        if !r4.ok || r4.status != 200 || !text.contains(r4.content_type, "text/html") || !text.contains(bytes.decode(&r4.body).unwrap(), "Dunder HTTP") {
             return common.fail("GET / index.html failed")
         }
 
@@ -417,7 +415,7 @@ pub fn run_suite_mode(compiler: string, root: string, benchmark: bool) -> bool {
         if !doc.ok { return common.fail("GET /stats invalid JSON: " + doc.error) }
         reqs_f := doc.get_i64(doc.root, "requests")
         conns_f := doc.get_i64(doc.root, "active_connections")
-        if !reqs_f.ok || reqs_f.value < 7 || !conns_f.ok || conns_f.value < 1 {
+        if reqs_f.is_none() || reqs_f.unwrap() < 7 || conns_f.is_none() || conns_f.unwrap() < 1 {
             return common.fail("GET /stats unexpected counters")
         }
     }
@@ -425,30 +423,30 @@ pub fn run_suite_mode(compiler: string, root: string, benchmark: bool) -> bool {
     // 2. Raw-socket path traversal confinement
     bad_paths: []string = ["/../secret.txt", "/sub/../../secret.txt", "//etc/passwd", "/sub/"]
     for bp in bad_paths {
-        c := net.connect(net.loopback(), port)
-        if !c.ok { return common.fail("connect failed for traversal check") }
-        mut s := c.stream
-        defer { _ := net.close(&mut s) }
-        _ := net.set_nonblocking(&s, true)
+        c := net.TcpStream::connect(net.loopback(), port)
+        if c.is_err() { return common.fail("connect failed for traversal check") }
+        mut s := c.unwrap()
+        defer { _ := s.close() }
+        _ := s.set_nonblocking(true)
         mut rx: []u8 = []
         if !send_raw(&s, "GET " + bp + " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n") { return false }
         resp := read_response(&s, &mut rx, false, 5000)
         if !resp.ok || (resp.status != 400 && resp.status != 404) {
             return common.fail("traversal path was not rejected: " + bp)
         }
-        if text.find(bytes.decode(&resp.body).unwrap(), "TOP_SECRET") >= 0 {
+        if text.contains(bytes.decode(&resp.body).unwrap(), "TOP_SECRET") {
             return common.fail("SECRET LEAKED on traversal probe!")
         }
     }
 
     // 3. Single-connection keep-alive (10 sequential) + 4x HTTP pipelining + Connection: close
     {
-        c := net.connect(net.loopback(), port)
-        if !c.ok { return common.fail("connect failed for pipelining") }
-        mut s := c.stream
-        defer { _ := net.close(&mut s) }
-        _ := net.set_nodelay(&s, true)
-        _ := net.set_nonblocking(&s, true)
+        c := net.TcpStream::connect(net.loopback(), port)
+        if c.is_err() { return common.fail("connect failed for pipelining") }
+        mut s := c.unwrap()
+        defer { _ := s.close() }
+        _ := s.set_nodelay(true)
+        _ := s.set_nonblocking(true)
         mut rx: []u8 = []
         for _ in 0..10 {
             if !send_raw(&s, "GET /healthz HTTP/1.1\r\nHost: localhost\r\n\r\n") { return false }
@@ -471,23 +469,23 @@ pub fn run_suite_mode(compiler: string, root: string, benchmark: bool) -> bool {
         if !p3.ok || p3.status != 200 || bytes.decode(&p3.body).unwrap() != "hej från statisk fil\n" { return common.fail("pipeline 3 failed") }
         if !p4.ok || p4.status != 200 || p4.conn_hdr != "close" || rx.len != 0 { return common.fail("pipeline 4 failed") }
 
-        mut ps := net.poll_set()
-        net.poll_add(&mut ps, net.stream_fd(&s), net.poll_in())
-        _ := net.poll(&mut ps, 1000)
-        eof_rd := net.read_append(&s, &mut rx, 16)
-        if !eof_rd.ok || !eof_rd.eof {
+        mut ps := net.PollSet::new()
+        ps.add(s.fd(), net.poll_in())
+        _ := ps.poll(1000)
+        eof_rd := s.read_append(&mut rx, 16)
+        if eof_rd.is_err() || eof_rd.unwrap_or(-1) != 0 {
             return common.fail("expected clean EOF after Connection: close")
         }
     }
 
     // 4. Fragmented delivery across separate poll ticks + error status codes
     {
-        c := net.connect(net.loopback(), port)
-        if !c.ok { return common.fail("connect failed for fragmented request") }
-        mut s := c.stream
-        defer { _ := net.close(&mut s) }
-        _ := net.set_nodelay(&s, true)
-        _ := net.set_nonblocking(&s, true)
+        c := net.TcpStream::connect(net.loopback(), port)
+        if c.is_err() { return common.fail("connect failed for fragmented request") }
+        mut s := c.unwrap()
+        defer { _ := s.close() }
+        _ := s.set_nodelay(true)
+        _ := s.set_nonblocking(true)
         mut rx: []u8 = []
         if !send_raw(&s, "POST /ech") { return false }
         sys.sleep_ms(10)
@@ -508,11 +506,11 @@ pub fn run_suite_mode(compiler: string, root: string, benchmark: bool) -> bool {
     ]
     err_codes: []i32 = [400, 501, 413, 501]
     for i in 0..err_reqs.len {
-        c := net.connect(net.loopback(), port)
-        if !c.ok { return common.fail("connect failed for error status check") }
-        mut s := c.stream
-        defer { _ := net.close(&mut s) }
-        _ := net.set_nonblocking(&s, true)
+        c := net.TcpStream::connect(net.loopback(), port)
+        if c.is_err() { return common.fail("connect failed for error status check") }
+        mut s := c.unwrap()
+        defer { _ := s.close() }
+        _ := s.set_nonblocking(true)
         mut rx: []u8 = []
         if !send_raw(&s, err_reqs[i]) { return false }
         re := read_response(&s, &mut rx, false, 5000)
@@ -528,30 +526,30 @@ pub fn run_suite_mode(compiler: string, root: string, benchmark: bool) -> bool {
         if !check_concurrent_keepalive(port, 8, 16, false) { return false }
     }
 
-    _ := process.terminate(&mut server)
-    _ := process.wait(&mut server, 5000)
+    _ := server.terminate()
+    _ := server.wait(5000)
 
     // 6. Idle timeout disconnect test
     mut idle_port := 0
     sp_idle := launch_server(binary, work, doc_root, "250", &mut idle_port)
-    if !sp_idle.ok { return common.fail("failed launching idle-timeout server") }
-    mut idle_srv := sp_idle.child
+    if sp_idle.is_err() { return common.fail("failed launching idle-timeout server") }
+    mut idle_srv := sp_idle.unwrap()
     defer {
-        _ := process.terminate(&mut idle_srv)
-        _ := process.wait(&mut idle_srv, 5000)
+        _ := idle_srv.terminate()
+        _ := idle_srv.wait(5000)
     }
     {
-        c := net.connect(net.loopback(), idle_port)
-        if !c.ok { return common.fail("connect failed for idle timeout check") }
-        mut s := c.stream
-        defer { _ := net.close(&mut s) }
-        _ := net.set_nonblocking(&s, true)
-        mut ps := net.poll_set()
-        net.poll_add(&mut ps, net.stream_fd(&s), net.poll_in())
-        _ := net.poll(&mut ps, 2000)
+        c := net.TcpStream::connect(net.loopback(), idle_port)
+        if c.is_err() { return common.fail("connect failed for idle timeout check") }
+        mut s := c.unwrap()
+        defer { _ := s.close() }
+        _ := s.set_nonblocking(true)
+        mut ps := net.PollSet::new()
+        ps.add(s.fd(), net.poll_in())
+        _ := ps.poll(2000)
         mut rx: []u8 = []
-        rd := net.read_append(&s, &mut rx, 16)
-        if !rd.ok || !rd.eof || rx.len != 0 {
+        rd := s.read_append(&mut rx, 16)
+        if rd.is_err() || rd.unwrap_or(-1) != 0 || rx.len != 0 {
             return common.fail("idle connection was not closed by server within timeout")
         }
     }
