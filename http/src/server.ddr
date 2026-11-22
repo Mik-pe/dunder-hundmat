@@ -161,7 +161,7 @@ fn dispatch_request(
             content_type := req.content_type(&rx_slab)
             if content_type.len > 0 {
                 decoded := bytes.decode(&content_type)
-                if decoded.ok { ct = decoded.value }
+                if decoded.is_ok() { ct = decoded.unwrap_or_default() }
             }
             body := req.body(&rx_slab)
             response.write_slice(&mut out, 200, ct, &body, false, req.keep_alive)

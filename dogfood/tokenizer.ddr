@@ -68,9 +68,7 @@ pub fn tokenize(source: string) -> string {
         if output.len > 0 { output.push(b'|') }
         bytes.extend(&mut output, &token)
     }
-    decoded := bytes.decode(&output)
-    assert(decoded.ok)
-    decoded.value
+    bytes.decode(&output).unwrap()
 }
 
 fn main() {

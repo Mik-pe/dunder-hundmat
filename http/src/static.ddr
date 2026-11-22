@@ -30,11 +30,11 @@ pub fn serve(dir: &fs.ReadDir, path: &[]u8, is_head: bool, keep_alive: bool, out
     rel := if path.len > 1 {
         relative := &path[1..path.len]
         decoded := bytes.decode(&relative)
-        if !decoded.ok {
+        if decoded.is_err() {
             response.write_error(&mut out, 400, is_head, keep_alive)
             return
         }
-        decoded.value
+        decoded.unwrap_or_default()
     } else { "index.html" }
 
     opened := dir.resolve_read(rel)

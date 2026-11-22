@@ -96,9 +96,7 @@ fn render(move summary: Summary) -> string {
         output.push(44)
         bytes.append_utf8(&mut output, map.get_or(&totals, group, 0).str())
     }
-    decoded := bytes.decode(&output)
-    assert(decoded.ok)
-    decoded.value
+    bytes.decode(&output).unwrap()
 }
 
 pub fn summarize(source: string, group_column: string, sum_column: string) -> Report {

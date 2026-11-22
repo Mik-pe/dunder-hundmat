@@ -19,9 +19,7 @@ pub fn reader(move source: string) -> Reader {
 }
 
 fn decoded(field: &[]u8) -> string {
-    result := bytes.decode(&field)
-    assert(result.ok)
-    result.value
+    bytes.decode(&field).unwrap()
 }
 
 fn invalid(line: i32, move message: string) -> Row {
