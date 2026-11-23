@@ -4,4 +4,4 @@ root = "main.ddr"
 test_root = "main.ddr"
 
 [dependencies]
-skrift = "../../../dunder-skrift"
+skrift = { path = "../../../dunder-skrift", capabilities = ["filesystem"] }
