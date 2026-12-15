@@ -1,0 +1,7 @@
+version = 1
+
+[[git]]
+url = "https://github.com/Mik-pe/dunder.git"
+kind = "tag"
+reference = "v2.7.0"
+commit = "5d9c3defaeae22bde8659812ce9f2db1da73ab7a"

@@ -43,7 +43,10 @@ unsafe fn open_window(s: &mut metal.State, title: string, width: i32, height: i3
     OpenResult {ok: true, window: Window {id: s.generation}, error: ""}
 }
 pub fn open(title: string, width: i32, height: i32) -> OpenResult {
-    unsafe { return open_window(ref_at(metal.state()), title, width, height) }
+    unsafe {
+        mut anchor := 0
+        return open_window(metal.state_mut(&mut anchor), title, width, height)
+    }
 }
 
 fn matches_window(s: &metal.State, window: Window) -> bool { s.active != 0 && window.id == s.generation }
@@ -61,7 +64,10 @@ unsafe fn poll_window(s: &mut metal.State, window: Window) -> Frame {
     frame
 }
 pub fn poll(window: Window) -> Frame {
-    unsafe { return poll_window(ref_at(metal.state()), window) }
+    unsafe {
+        mut anchor := 0
+        return poll_window(metal.state_mut(&mut anchor), window)
+    }
 }
 
 pub fn fits_texture(width: i32, height: i32) -> bool {
@@ -88,7 +94,10 @@ unsafe fn set_atlas(s: &mut metal.State, window: Window, atlas: &CoverageAtlas) 
 }
 
 pub fn upload_atlas(window: Window, atlas: &CoverageAtlas) -> DrawResult {
-    unsafe { return set_atlas(ref_at(metal.state()), window, &atlas) }
+    unsafe {
+        mut anchor := 0
+        return set_atlas(metal.state_mut(&mut anchor), window, &atlas)
+    }
 }
 
 unsafe fn draw_window(s: &mut metal.State, window: Window, vertices: &[]f32, text: &[]f32,
@@ -115,10 +124,16 @@ unsafe fn draw_window(s: &mut metal.State, window: Window, vertices: &[]f32, tex
 }
 pub fn draw(window: Window, vertices: &[]f32, red: f64, green: f64, blue: f64) -> DrawResult {
     text: []f32 = []
-    unsafe { return draw_window(ref_at(metal.state()), window, &vertices, &text, red, green, blue) }
+    unsafe {
+        mut anchor := 0
+        return draw_window(metal.state_mut(&mut anchor), window, &vertices, &text, red, green, blue)
+    }
 }
 pub fn draw_atlas(window: Window, vertices: &[]f32, text: &[]f32, red: f64, green: f64, blue: f64) -> DrawResult {
-    unsafe { return draw_window(ref_at(metal.state()), window, &vertices, &text, red, green, blue) }
+    unsafe {
+        mut anchor := 0
+        return draw_window(metal.state_mut(&mut anchor), window, &vertices, &text, red, green, blue)
+    }
 }
 unsafe fn close_window(s: &mut metal.State, window: Window) {
     if matches_window(&s, window) {
@@ -127,7 +142,12 @@ unsafe fn close_window(s: &mut metal.State, window: Window) {
         objc.drain(pool)
     }
 }
-pub fn close(window: Window) { unsafe { close_window(ref_at(metal.state()), window) } }
+pub fn close(window: Window) {
+    unsafe {
+        mut anchor := 0
+        close_window(metal.state_mut(&mut anchor), window)
+    }
+}
 
 fn pixel_error(move message: string) -> PixelResult {
     PixelResult {ok:false, width:0, height:0, bgra:[], error:message}
@@ -137,10 +157,10 @@ unsafe fn offscreen(width: i32, height: i32, vertices: &[]f32, text: &[]f32, atl
     red: f64, green: f64, blue: f64) -> PixelResult {
     if !fits_texture(width, height) { return pixel_error("offscreen dimensions are invalid") }
     if !valid_triangles(&vertices, 8) || !valid_triangles(&text, 12) { return pixel_error("invalid triangle list size") }
-    library := dl.open(cstr("/System/Library/Frameworks/Metal.framework/Metal"), 2)
+    library := dl.open(ptr(c"/System/Library/Frameworks/Metal.framework/Metal".as_ptr()), 2)
     if library == ptr(0) { return pixel_error("Metal framework is unavailable") }
     defer { _ := dl.close(library) }
-    create := dl.symbol(library, cstr("MTLCreateSystemDefaultDevice"))
+    create := dl.symbol(library, ptr(c"MTLCreateSystemDefaultDevice".as_ptr()))
     if create == ptr(0) { return pixel_error("Metal device entry point is unavailable") }
     pool := objc.pool()
     defer { objc.drain(pool) }

@@ -1,11 +1,12 @@
 capability unsafe
 import .objc as o
 import std.bytes as bytes
+import std.ffi as ffi
 
-@c_layout
+@repr(C)
 pub struct State {
     application: ptr, rootPool: ptr, delegateClass: ptr, mode: ptr,
-    createDevice: extern fn() -> ptr, now: extern fn() -> f64,
+    createDevice: extern "C" fn() -> ptr, now: extern "C" fn() -> f64,
     window: ptr, view: ptr, layer: ptr, delegate: ptr,
     device: ptr, queue: ptr, pipeline: ptr, buffer: ptr,
     atlasPipeline: ptr, atlasTexture: ptr, atlasBuffer: ptr, atlasVertexCount: usize,
@@ -19,6 +20,10 @@ pub struct State {
 pub unsafe fn state() -> ptr {
     assert(size_of(State) <= 512)
     static_bytes("macos", 512)
+}
+
+pub unsafe fn state_mut(anchor: &mut i32) -> &mut State from anchor {
+    ffi.from_ptr_mut<State>(state()).as_mut(&mut anchor).unwrap()
 }
 
 unsafe fn shader_source() -> ptr {
@@ -36,45 +41,45 @@ unsafe fn shader_source() -> ptr {
         "    constexpr sampler texels(coord::normalized, address::clamp_to_edge, filter::nearest);\n" +
         "    return float4(v.color.rgb, v.color.a * coverage.sample(texels, v.uv).r);\n}"
     mut utf8: []u8 = []
-    bytes.append_utf8(&mut utf8, source)
+    bytes.append_str(&mut utf8, source)
     utf8.push(0)
-    o.named_string(addr(&utf8[0]))
+    o.named_string(addr_of(&utf8[0]).cast<ffi.c_char>())
 }
 
-unsafe fn pipeline(device: ptr, library: ptr, vertex_name: ptr, fragment_name: ptr) -> ptr {
-    vertex := o.get_object(library, cstr("newFunctionWithName:"), o.named_string(vertex_name))
-    fragment := o.get_object(library, cstr("newFunctionWithName:"), o.named_string(fragment_name))
-    descriptor := o.new_object(cstr("MTLRenderPipelineDescriptor"))
+unsafe fn pipeline(device: ptr, library: ptr, vertex_name: *const ffi.c_char, fragment_name: *const ffi.c_char) -> ptr {
+    vertex := o.get_object(library, c"newFunctionWithName:".as_ptr(), o.named_string(vertex_name))
+    fragment := o.get_object(library, c"newFunctionWithName:".as_ptr(), o.named_string(fragment_name))
+    descriptor := o.new_object(c"MTLRenderPipelineDescriptor".as_ptr())
     defer {
         o.release(descriptor)
         o.release(fragment)
         o.release(vertex)
     }
     if vertex == ptr(0) || fragment == ptr(0) || descriptor == ptr(0) { return ptr(0) }
-    o.set_object(descriptor, cstr("setVertexFunction:"), vertex)
-    o.set_object(descriptor, cstr("setFragmentFunction:"), fragment)
-    attachment := o.get_index(o.get(descriptor, cstr("colorAttachments")), cstr("objectAtIndexedSubscript:"), 0)
-    o.set_word(attachment, cstr("setPixelFormat:"), 80)
-    o.set_flag(attachment, cstr("setBlendingEnabled:"), 1)
-    o.set_word(attachment, cstr("setSourceRGBBlendFactor:"), 4)
-    o.set_word(attachment, cstr("setDestinationRGBBlendFactor:"), 5)
-    o.set_word(attachment, cstr("setSourceAlphaBlendFactor:"), 1)
-    o.set_word(attachment, cstr("setDestinationAlphaBlendFactor:"), 5)
+    o.set_object(descriptor, c"setVertexFunction:".as_ptr(), vertex)
+    o.set_object(descriptor, c"setFragmentFunction:".as_ptr(), fragment)
+    attachment := o.get_index(o.get(descriptor, c"colorAttachments".as_ptr()), c"objectAtIndexedSubscript:".as_ptr(), 0)
+    o.set_word(attachment, c"setPixelFormat:".as_ptr(), 80)
+    o.set_flag(attachment, c"setBlendingEnabled:".as_ptr(), 1)
+    o.set_word(attachment, c"setSourceRGBBlendFactor:".as_ptr(), 4)
+    o.set_word(attachment, c"setDestinationRGBBlendFactor:".as_ptr(), 5)
+    o.set_word(attachment, c"setSourceAlphaBlendFactor:".as_ptr(), 1)
+    o.set_word(attachment, c"setDestinationAlphaBlendFactor:".as_ptr(), 5)
     mut error := ptr(0)
-    o.two_objects(device, cstr("newRenderPipelineStateWithDescriptor:error:"), descriptor, addr(&mut error))
+    o.two_objects(device, c"newRenderPipelineStateWithDescriptor:error:".as_ptr(), descriptor, addr(&mut error))
 }
 
 pub unsafe fn setup(s: &mut State) -> bool {
     s.device = s.createDevice()
     if s.device == ptr(0) { return false }
-    s.queue = o.get(s.device, cstr("newCommandQueue"))
+    s.queue = o.get(s.device, c"newCommandQueue".as_ptr())
     if s.queue == ptr(0) { return false }
     mut error := ptr(0)
-    library := o.three_objects(s.device, cstr("newLibraryWithSource:options:error:"), shader_source(), ptr(0), addr(&mut error))
+    library := o.three_objects(s.device, c"newLibraryWithSource:options:error:".as_ptr(), shader_source(), ptr(0), addr(&mut error))
     if library == ptr(0) { return false }
     defer { o.release(library) }
-    s.pipeline = pipeline(s.device, library, cstr("vertex_main"), cstr("fragment_main"))
-    s.atlasPipeline = pipeline(s.device, library, cstr("vertex_atlas"), cstr("fragment_atlas"))
+    s.pipeline = pipeline(s.device, library, c"vertex_main".as_ptr(), c"fragment_main".as_ptr())
+    s.atlasPipeline = pipeline(s.device, library, c"vertex_atlas".as_ptr(), c"fragment_atlas".as_ptr())
     s.pipeline != ptr(0) && s.atlasPipeline != ptr(0)
 }
 
@@ -92,49 +97,49 @@ pub unsafe fn release(s: &mut State) {
 
 pub unsafe fn render_target(s: &State, target: ptr, drawable: ptr) -> bool {
     if target == ptr(0) { return false }
-    pass := o.get(o.class_named(cstr("MTLRenderPassDescriptor")), cstr("renderPassDescriptor"))
-    attachment := o.get_index(o.get(pass, cstr("colorAttachments")), cstr("objectAtIndexedSubscript:"), 0)
-    o.set_object(attachment, cstr("setTexture:"), target)
-    o.set_word(attachment, cstr("setLoadAction:"), 2)
-    o.set_word(attachment, cstr("setStoreAction:"), 1)
-    o.set_rect(attachment, cstr("setClearColor:"), s.clear)
-    command := o.get(s.queue, cstr("commandBuffer"))
-    encoder := o.get_object(command, cstr("renderCommandEncoderWithDescriptor:"), pass)
+    pass := o.get(o.class_named(c"MTLRenderPassDescriptor".as_ptr()), c"renderPassDescriptor".as_ptr())
+    attachment := o.get_index(o.get(pass, c"colorAttachments".as_ptr()), c"objectAtIndexedSubscript:".as_ptr(), 0)
+    o.set_object(attachment, c"setTexture:".as_ptr(), target)
+    o.set_word(attachment, c"setLoadAction:".as_ptr(), 2)
+    o.set_word(attachment, c"setStoreAction:".as_ptr(), 1)
+    o.set_rect(attachment, c"setClearColor:".as_ptr(), s.clear)
+    command := o.get(s.queue, c"commandBuffer".as_ptr())
+    encoder := o.get_object(command, c"renderCommandEncoderWithDescriptor:".as_ptr(), pass)
     if encoder == ptr(0) { return false }
-    o.set_word(encoder, cstr("setCullMode:"), 0)
+    o.set_word(encoder, c"setCullMode:".as_ptr(), 0)
     if s.vertexCount != 0 {
-        o.set_object(encoder, cstr("setRenderPipelineState:"), s.pipeline)
-        o.bind_buffer(encoder, cstr("setVertexBuffer:offset:atIndex:"), s.buffer, 0, 0)
-        o.draw(encoder, cstr("drawPrimitives:vertexStart:vertexCount:"), 3, 0, s.vertexCount)
+        o.set_object(encoder, c"setRenderPipelineState:".as_ptr(), s.pipeline)
+        o.bind_buffer(encoder, c"setVertexBuffer:offset:atIndex:".as_ptr(), s.buffer, 0, 0)
+        o.draw(encoder, c"drawPrimitives:vertexStart:vertexCount:".as_ptr(), 3, 0, s.vertexCount)
     }
     if s.atlasVertexCount != 0 {
-        o.set_object(encoder, cstr("setRenderPipelineState:"), s.atlasPipeline)
-        o.bind_buffer(encoder, cstr("setVertexBuffer:offset:atIndex:"), s.atlasBuffer, 0, 0)
+        o.set_object(encoder, c"setRenderPipelineState:".as_ptr(), s.atlasPipeline)
+        o.bind_buffer(encoder, c"setVertexBuffer:offset:atIndex:".as_ptr(), s.atlasBuffer, 0, 0)
         o.bind_fragment_texture(encoder, s.atlasTexture, 0)
-        o.draw(encoder, cstr("drawPrimitives:vertexStart:vertexCount:"), 3, 0, s.atlasVertexCount)
+        o.draw(encoder, c"drawPrimitives:vertexStart:vertexCount:".as_ptr(), 3, 0, s.atlasVertexCount)
     }
-    o.action(encoder, cstr("endEncoding"))
-    if drawable != ptr(0) { o.set_object(command, cstr("presentDrawable:"), drawable) }
-    o.action(command, cstr("commit"))
-    o.action(command, cstr("waitUntilCompleted"))
-    o.get_word(command, cstr("status")) == 4 && o.get(command, cstr("error")) == ptr(0)
+    o.action(encoder, c"endEncoding".as_ptr())
+    if drawable != ptr(0) { o.set_object(command, c"presentDrawable:".as_ptr(), drawable) }
+    o.action(command, c"commit".as_ptr())
+    o.action(command, c"waitUntilCompleted".as_ptr())
+    o.get_word(command, c"status".as_ptr()) == 4 && o.get(command, c"error".as_ptr()) == ptr(0)
 }
 
 pub unsafe fn render(s: &mut State) -> bool {
     if s.active == 0 || s.closed != 0 || s.pixelWidth == 0 || s.pixelHeight == 0 { return true }
-    if o.get_flag(s.window, cstr("isVisible")) == 0 || o.get_flag(s.window, cstr("isMiniaturized")) != 0 { return true }
+    if o.get_flag(s.window, c"isVisible".as_ptr()) == 0 || o.get_flag(s.window, c"isMiniaturized".as_ptr()) != 0 { return true }
     pool := o.pool()
     defer { o.drain(pool) }
-    drawable := o.get(s.layer, cstr("nextDrawable"))
+    drawable := o.get(s.layer, c"nextDrawable".as_ptr())
     if drawable == ptr(0) { return true }
-    if !render_target(&s, o.get(drawable, cstr("texture")), drawable) { return false }
+    if !render_target(&s, o.get(drawable, c"texture".as_ptr()), drawable) { return false }
     s.frames += 1
     true
 }
 
 unsafe fn vertex_buffer(device: ptr, vertices: &[]f32) -> ptr {
     if vertices.len == 0 { return ptr(0) }
-    o.buffer(device, cstr("newBufferWithBytes:length:options:"), addr(&vertices[0]), usize(vertices.len) * 4, 0)
+    o.buffer(device, c"newBufferWithBytes:length:options:".as_ptr(), addr(&vertices[0]), usize(vertices.len) * 4, 0)
 }
 
 pub unsafe fn upload(s: &mut State, data: &[]f32, atlas_data: &[]f32, red: f64, green: f64, blue: f64) -> bool {
