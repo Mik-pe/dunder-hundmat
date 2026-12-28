@@ -2,6 +2,7 @@ capability unsafe
 
 import sys
 import std.dl as dl
+import std.ffi as ffi
 import .vulkan.api as api
 import .vulkan.device as device
 import .vulkan.pipeline as pipeline
@@ -30,19 +31,37 @@ pub struct DrawResult { ok: bool, error: string, frames: i64 }
 
 // The image owns these two writable words for the lifetime of the process.
 // Public Window values only ever contain a generation, never a raw pointer.
-@c_layout
+@repr(C)
 struct Registry { active: ptr, generation: i64 }
 
 unsafe fn registry_address() -> ptr { static_bytes("linux", 16) }
 
-@extern("c", "calloc")
-unsafe fn allocate(count: usize, bytes: usize) -> ptr
-@extern("c", "free")
-unsafe fn release(address: ptr)
-@extern("c", "memcpy")
-unsafe fn copy_bytes(destination: ptr, source: ptr, bytes: usize) -> ptr
-@extern("c", "clock_gettime")
-unsafe fn clock_gettime(clock: i32, output: ptr) -> i32
+unsafe fn registry_mut(anchor: &mut i32) -> &mut Registry from anchor {
+    ffi.from_addr_mut<Registry>(usize(registry_address())).as_mut(&mut anchor).unwrap()
+}
+
+unsafe fn registry_ref(anchor: &i32) -> &Registry from anchor {
+    ffi.from_addr<Registry>(usize(registry_address())).as_ref(&anchor).unwrap()
+}
+
+unsafe fn renderer_mut(address: ptr, anchor: &mut i32) -> &mut state.Renderer from anchor {
+    ffi.from_addr_mut<state.Renderer>(usize(address)).as_mut(&mut anchor).unwrap()
+}
+
+unsafe fn renderer_ref(address: ptr, anchor: &i32) -> &state.Renderer from anchor {
+    ffi.from_addr<state.Renderer>(usize(address)).as_ref(&anchor).unwrap()
+}
+
+@link("c")
+extern "C" {
+    @link_name("calloc")
+    fn allocate(count: usize, bytes: usize) -> ptr
+    @link_name("free")
+    fn release(address: ptr)
+    @link_name("memcpy")
+    fn copy_bytes(destination: ptr, source: ptr, bytes: usize) -> ptr
+    fn clock_gettime(clock: i32, output: ptr) -> i32
+}
 
 unsafe fn millis() -> i64 {
     mut t: [i64; 2] = [0, 0]
@@ -70,7 +89,7 @@ unsafe fn initialize(r: &mut state.Renderer, title: string, width: i32, height: 
 unsafe fn dispose(address: ptr, r: &mut state.Renderer) {
     device.destroy(&mut r)
     sdl.close(&mut r.window)
-    if r.loader != ptr(0) { closed := dl.close(r.loader) }
+    if !r.loader.is_null() { _ := dl.close(r.loader) }
     release(address)
 }
 
@@ -81,18 +100,20 @@ unsafe fn open_renderer(registry: &mut Registry, title: string, width: i32, heig
     if registry.active != ptr(0) { return open_error("a Vulkan renderer is already open") }
     address := allocate(1, size_of(state.Renderer))
     if address == ptr(0) { return open_error("could not allocate Vulkan state") }
-    loader := dl.open(cstr("libvulkan.so.1"), 2)
-    if loader == ptr(0) {
+    loader := dl.open(c"libvulkan.so.1".as_ptr(), 2)
+    if loader.is_null() {
         release(address)
         return open_error("Vulkan loader is unavailable")
     }
-    if !load_api(ref_at(address), loader) {
-        closed := dl.close(loader)
+    mut anchor := 0
+    r := renderer_mut(address, &mut anchor)
+    if !load_api(&mut r, loader) {
+        _ := dl.close(loader)
         release(address)
         return open_error("Vulkan loader is missing required entry points")
     }
-    if !initialize(ref_at(address), title, width, height, headless) {
-        dispose(address, ref_at(address))
+    if !initialize(&mut r, title, width, height, headless) {
+        dispose(address, &mut r)
         return open_error("Vulkan or SDL initialization failed")
     }
     registry.generation = registry.generation + 1
@@ -100,16 +121,22 @@ unsafe fn open_renderer(registry: &mut Registry, title: string, width: i32, heig
     OpenResult {ok: true, window: Window {id: registry.generation}, error: ""}
 }
 
-unsafe fn load_api(r: &mut state.Renderer, library: ptr) -> bool {
+unsafe fn load_api(r: &mut state.Renderer, library: *mut ffi.c_void) -> bool {
     r.loader = library
     api.load(&mut r.api, library)
 }
 
 pub fn open(title: string, width: i32, height: i32) -> OpenResult {
-    unsafe { return open_renderer(ref_at(registry_address()), title, width, height, false) }
+    unsafe {
+        mut anchor := 0
+        return open_renderer(registry_mut(&mut anchor), title, width, height, false)
+    }
 }
 pub fn open_headless(width: i32, height: i32) -> OpenResult {
-    unsafe { return open_renderer(ref_at(registry_address()), "", width, height, true) }
+    unsafe {
+        mut anchor := 0
+        return open_renderer(registry_mut(&mut anchor), "", width, height, true)
+    }
 }
 
 unsafe fn active(registry: &Registry, window: Window) -> ptr {
@@ -128,9 +155,11 @@ unsafe fn name(r: &state.Renderer) -> string {
 }
 pub fn device_name(window: Window) -> string {
     unsafe {
-        address := active(ref_at(registry_address()), window)
+        reg_anchor := 0
+        address := active(registry_ref(&reg_anchor), window)
         if address == ptr(0) { return "" }
-        return name(ref_at(address))
+        r_anchor := 0
+        return name(renderer_ref(address, &r_anchor))
     }
 }
 
@@ -145,9 +174,11 @@ unsafe fn snapshot(r: &state.Renderer) -> []i32 {
 }
 pub fn pixels(window: Window) -> []i32 {
     unsafe {
-        address := active(ref_at(registry_address()), window)
+        reg_anchor := 0
+        address := active(registry_ref(&reg_anchor), window)
         if address == ptr(0) { return [] }
-        return snapshot(ref_at(address))
+        r_anchor := 0
+        return snapshot(renderer_ref(address, &r_anchor))
     }
 }
 
@@ -162,12 +193,14 @@ unsafe fn next_frame(r: &mut state.Renderer) -> Frame {
 }
 pub fn poll(window: Window) -> Frame {
     unsafe {
-        address := active(ref_at(registry_address()), window)
+        reg_anchor := 0
+        address := active(registry_ref(&reg_anchor), window)
         if address == ptr(0) {
             return Frame {closed: true, width: 0, height: 0, pixel_width: 0, pixel_height: 0, scale: 0.0,
                 time: 0.0, pointer_x: 0.0, pointer_y: 0.0, pointer_down: false, key: -1, resized: false}
         }
-        return next_frame(ref_at(address))
+        mut r_anchor := 0
+        return next_frame(renderer_mut(address, &mut r_anchor))
     }
 }
 
@@ -194,9 +227,11 @@ unsafe fn submit(r: &mut state.Renderer, vertices: &[]f32, red: f64, green: f64,
 }
 pub fn draw(window: Window, vertices: &[]f32, red: f64, green: f64, blue: f64) -> DrawResult {
     unsafe {
-        address := active(ref_at(registry_address()), window)
+        reg_anchor := 0
+        address := active(registry_ref(&reg_anchor), window)
         if address == ptr(0) { return draw_error(0, "invalid or expired Vulkan handle") }
-        return submit(ref_at(address), &vertices, red, green, blue)
+        mut r_anchor := 0
+        return submit(renderer_mut(address, &mut r_anchor), &vertices, red, green, blue)
     }
 }
 
@@ -204,10 +239,16 @@ unsafe fn close_window(registry: &mut Registry, window: Window) {
     address := active(&registry, window)
     if address != ptr(0) {
         registry.active = ptr(0)
-        dispose(address, ref_at(address))
+        mut r_anchor := 0
+        dispose(address, renderer_mut(address, &mut r_anchor))
     }
 }
-pub fn close(window: Window) { unsafe { close_window(ref_at(registry_address()), window) } }
+pub fn close(window: Window) {
+    unsafe {
+        mut anchor := 0
+        close_window(registry_mut(&mut anchor), window)
+    }
+}
 
 // Geometry is ordinary Dunder. Positions are clip coordinates: +Y up.
 // Each vertex is [x, y, 0, 1, red, green, blue, alpha]. Colors use straight alpha.

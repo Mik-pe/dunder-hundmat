@@ -23,7 +23,7 @@ pub unsafe fn state() -> ptr {
 }
 
 pub unsafe fn state_mut(anchor: &mut i32) -> &mut State from anchor {
-    ffi.from_ptr_mut<State>(state()).as_mut(&mut anchor).unwrap()
+    ffi.from_addr_mut<State>(usize(state())).as_mut(&mut anchor).unwrap()
 }
 
 unsafe fn shader_source() -> ptr {

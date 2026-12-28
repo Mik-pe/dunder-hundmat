@@ -1,6 +1,6 @@
 // Native Vulkan structures passed by address. Field names match the Vulkan headers.
 
-@c_layout
+@repr(C)
 pub struct ApplicationInfo {
     sType: u32,
     pNext: ptr,
@@ -11,7 +11,7 @@ pub struct ApplicationInfo {
     apiVersion: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct InstanceCreateInfo {
     sType: u32,
     pNext: ptr,
@@ -23,7 +23,7 @@ pub struct InstanceCreateInfo {
     ppEnabledExtensionNames: ptr,
 }
 
-@c_layout
+@repr(C)
 pub struct DeviceQueueCreateInfo {
     sType: u32,
     pNext: ptr,
@@ -33,7 +33,7 @@ pub struct DeviceQueueCreateInfo {
     pQueuePriorities: ptr,
 }
 
-@c_layout
+@repr(C)
 pub struct DeviceCreateInfo {
     sType: u32,
     pNext: ptr,
@@ -47,7 +47,7 @@ pub struct DeviceCreateInfo {
     pEnabledFeatures: ptr,
 }
 
-@c_layout
+@repr(C)
 pub struct CommandPoolCreateInfo {
     sType: u32,
     pNext: ptr,
@@ -55,7 +55,7 @@ pub struct CommandPoolCreateInfo {
     queueFamilyIndex: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct CommandBufferAllocateInfo {
     sType: u32,
     pNext: ptr,
@@ -64,7 +64,7 @@ pub struct CommandBufferAllocateInfo {
     commandBufferCount: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct ImageCreateInfo {
     sType: u32,
     pNext: ptr,
@@ -83,21 +83,21 @@ pub struct ImageCreateInfo {
     initialLayout: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct Extent3D {
     width: u32,
     height: u32,
     depth: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct MemoryRequirements {
     size: u64,
     alignment: u64,
     memoryTypeBits: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct MemoryAllocateInfo {
     sType: u32,
     pNext: ptr,
@@ -105,7 +105,7 @@ pub struct MemoryAllocateInfo {
     memoryTypeIndex: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct ImageViewCreateInfo {
     sType: u32,
     pNext: ptr,
@@ -117,7 +117,7 @@ pub struct ImageViewCreateInfo {
     subresourceRange: ImageSubresourceRange,
 }
 
-@c_layout
+@repr(C)
 pub struct ComponentMapping {
     r: u32,
     g: u32,
@@ -125,7 +125,7 @@ pub struct ComponentMapping {
     a: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct ImageSubresourceRange {
     aspectMask: u32,
     baseMipLevel: u32,
@@ -134,7 +134,7 @@ pub struct ImageSubresourceRange {
     layerCount: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct AttachmentDescription {
     flags: u32,
     format: u32,
@@ -147,13 +147,13 @@ pub struct AttachmentDescription {
     finalLayout: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct AttachmentReference {
     attachment: u32,
     layout: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct SubpassDescription {
     flags: u32,
     pipelineBindPoint: u32,
@@ -167,7 +167,7 @@ pub struct SubpassDescription {
     pPreserveAttachments: ptr,
 }
 
-@c_layout
+@repr(C)
 pub struct SubpassDependency {
     srcSubpass: u32,
     dstSubpass: u32,
@@ -178,7 +178,7 @@ pub struct SubpassDependency {
     dependencyFlags: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct RenderPassCreateInfo {
     sType: u32,
     pNext: ptr,
@@ -191,7 +191,7 @@ pub struct RenderPassCreateInfo {
     pDependencies: ptr,
 }
 
-@c_layout
+@repr(C)
 pub struct FramebufferCreateInfo {
     sType: u32,
     pNext: ptr,
@@ -204,7 +204,7 @@ pub struct FramebufferCreateInfo {
     layers: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct ShaderModuleCreateInfo {
     sType: u32,
     pNext: ptr,
@@ -213,7 +213,7 @@ pub struct ShaderModuleCreateInfo {
     pCode: ptr,
 }
 
-@c_layout
+@repr(C)
 pub struct PipelineLayoutCreateInfo {
     sType: u32,
     pNext: ptr,
@@ -224,7 +224,7 @@ pub struct PipelineLayoutCreateInfo {
     pPushConstantRanges: ptr,
 }
 
-@c_layout
+@repr(C)
 pub struct PipelineShaderStageCreateInfo {
     sType: u32,
     pNext: ptr,
@@ -235,14 +235,14 @@ pub struct PipelineShaderStageCreateInfo {
     pSpecializationInfo: ptr,
 }
 
-@c_layout
+@repr(C)
 pub struct VertexInputBindingDescription {
     binding: u32,
     stride: u32,
     inputRate: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct VertexInputAttributeDescription {
     location: u32,
     binding: u32,
@@ -250,7 +250,7 @@ pub struct VertexInputAttributeDescription {
     offset: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct PipelineVertexInputStateCreateInfo {
     sType: u32,
     pNext: ptr,
@@ -261,7 +261,7 @@ pub struct PipelineVertexInputStateCreateInfo {
     pVertexAttributeDescriptions: ptr,
 }
 
-@c_layout
+@repr(C)
 pub struct PipelineInputAssemblyStateCreateInfo {
     sType: u32,
     pNext: ptr,
@@ -270,7 +270,7 @@ pub struct PipelineInputAssemblyStateCreateInfo {
     primitiveRestartEnable: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct PipelineViewportStateCreateInfo {
     sType: u32,
     pNext: ptr,
@@ -281,7 +281,7 @@ pub struct PipelineViewportStateCreateInfo {
     pScissors: ptr,
 }
 
-@c_layout
+@repr(C)
 pub struct Viewport {
     x: f32,
     y: f32,
@@ -291,25 +291,25 @@ pub struct Viewport {
     maxDepth: f32,
 }
 
-@c_layout
+@repr(C)
 pub struct Rect2D {
     offset: Offset2D,
     extent: Extent2D,
 }
 
-@c_layout
+@repr(C)
 pub struct Offset2D {
     x: i32,
     y: i32,
 }
 
-@c_layout
+@repr(C)
 pub struct Extent2D {
     width: u32,
     height: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct PipelineRasterizationStateCreateInfo {
     sType: u32,
     pNext: ptr,
@@ -326,7 +326,7 @@ pub struct PipelineRasterizationStateCreateInfo {
     lineWidth: f32,
 }
 
-@c_layout
+@repr(C)
 pub struct PipelineMultisampleStateCreateInfo {
     sType: u32,
     pNext: ptr,
@@ -339,7 +339,7 @@ pub struct PipelineMultisampleStateCreateInfo {
     alphaToOneEnable: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct PipelineColorBlendStateCreateInfo {
     sType: u32,
     pNext: ptr,
@@ -351,7 +351,7 @@ pub struct PipelineColorBlendStateCreateInfo {
     blendConstants: [f32; 4],
 }
 
-@c_layout
+@repr(C)
 pub struct PipelineColorBlendAttachmentState {
     blendEnable: u32,
     srcColorBlendFactor: u32,
@@ -363,7 +363,7 @@ pub struct PipelineColorBlendAttachmentState {
     colorWriteMask: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct GraphicsPipelineCreateInfo {
     sType: u32,
     pNext: ptr,
@@ -386,7 +386,7 @@ pub struct GraphicsPipelineCreateInfo {
     basePipelineIndex: i32,
 }
 
-@c_layout
+@repr(C)
 pub struct BufferCreateInfo {
     sType: u32,
     pNext: ptr,
@@ -398,7 +398,7 @@ pub struct BufferCreateInfo {
     pQueueFamilyIndices: ptr,
 }
 
-@c_layout
+@repr(C)
 pub struct CommandBufferBeginInfo {
     sType: u32,
     pNext: ptr,
@@ -406,7 +406,7 @@ pub struct CommandBufferBeginInfo {
     pInheritanceInfo: ptr,
 }
 
-@c_layout
+@repr(C)
 pub struct RenderPassBeginInfo {
     sType: u32,
     pNext: ptr,
@@ -417,7 +417,7 @@ pub struct RenderPassBeginInfo {
     pClearValues: ptr,
 }
 
-@c_layout
+@repr(C)
 pub struct BufferImageCopy {
     bufferOffset: u64,
     bufferRowLength: u32,
@@ -427,7 +427,7 @@ pub struct BufferImageCopy {
     imageExtent: Extent3D,
 }
 
-@c_layout
+@repr(C)
 pub struct ImageSubresourceLayers {
     aspectMask: u32,
     mipLevel: u32,
@@ -435,14 +435,14 @@ pub struct ImageSubresourceLayers {
     layerCount: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct Offset3D {
     x: i32,
     y: i32,
     z: i32,
 }
 
-@c_layout
+@repr(C)
 pub struct MemoryBarrier {
     sType: u32,
     pNext: ptr,
@@ -450,7 +450,7 @@ pub struct MemoryBarrier {
     dstAccessMask: u32,
 }
 
-@c_layout
+@repr(C)
 pub struct SubmitInfo {
     sType: u32,
     pNext: ptr,

@@ -1,9 +1,10 @@
 capability unsafe
 
 import std.dl as dl
+import std.ffi as ffi
 
 // Vulkan 1.0 loader entry points, resolved once before the first driver call.
-@c_layout
+@repr(C)
 pub struct Api {
     CreateInstance: extern fn(ptr, ptr, ptr) -> i32,
     EnumeratePhysicalDevices: extern fn(ptr, ptr, ptr) -> i32,
@@ -56,154 +57,154 @@ pub struct Api {
     CmdPipelineBarrier: extern fn(ptr, u32, u32, u32, u32, ptr, u32, ptr, u32, ptr),
 }
 
-pub unsafe fn load(api: &mut Api, library: ptr) -> bool {
-    mut symbol := ptr(0)
-    symbol = dl.symbol(library, cstr("vkCreateInstance"))
-    if symbol == ptr(0) { return false }
+pub unsafe fn load(api: &mut Api, library: *mut ffi.c_void) -> bool {
+    mut symbol := ffi.null_mut<ffi.c_void>()
+    symbol = dl.symbol(library, c"vkCreateInstance".as_ptr())
+    if symbol.is_null() { return false }
     api.CreateInstance = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkEnumeratePhysicalDevices"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkEnumeratePhysicalDevices".as_ptr())
+    if symbol.is_null() { return false }
     api.EnumeratePhysicalDevices = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkGetPhysicalDeviceProperties"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkGetPhysicalDeviceProperties".as_ptr())
+    if symbol.is_null() { return false }
     api.GetPhysicalDeviceProperties = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkGetPhysicalDeviceQueueFamilyProperties"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkGetPhysicalDeviceQueueFamilyProperties".as_ptr())
+    if symbol.is_null() { return false }
     api.GetPhysicalDeviceQueueFamilyProperties = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkGetPhysicalDeviceMemoryProperties"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkGetPhysicalDeviceMemoryProperties".as_ptr())
+    if symbol.is_null() { return false }
     api.GetPhysicalDeviceMemoryProperties = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkCreateDevice"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkCreateDevice".as_ptr())
+    if symbol.is_null() { return false }
     api.CreateDevice = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkGetDeviceQueue"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkGetDeviceQueue".as_ptr())
+    if symbol.is_null() { return false }
     api.GetDeviceQueue = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkCreateCommandPool"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkCreateCommandPool".as_ptr())
+    if symbol.is_null() { return false }
     api.CreateCommandPool = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkAllocateCommandBuffers"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkAllocateCommandBuffers".as_ptr())
+    if symbol.is_null() { return false }
     api.AllocateCommandBuffers = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkCreateImage"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkCreateImage".as_ptr())
+    if symbol.is_null() { return false }
     api.CreateImage = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkGetImageMemoryRequirements"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkGetImageMemoryRequirements".as_ptr())
+    if symbol.is_null() { return false }
     api.GetImageMemoryRequirements = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkAllocateMemory"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkAllocateMemory".as_ptr())
+    if symbol.is_null() { return false }
     api.AllocateMemory = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkBindImageMemory"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkBindImageMemory".as_ptr())
+    if symbol.is_null() { return false }
     api.BindImageMemory = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkCreateImageView"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkCreateImageView".as_ptr())
+    if symbol.is_null() { return false }
     api.CreateImageView = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkCreateRenderPass"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkCreateRenderPass".as_ptr())
+    if symbol.is_null() { return false }
     api.CreateRenderPass = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkCreateFramebuffer"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkCreateFramebuffer".as_ptr())
+    if symbol.is_null() { return false }
     api.CreateFramebuffer = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkCreateShaderModule"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkCreateShaderModule".as_ptr())
+    if symbol.is_null() { return false }
     api.CreateShaderModule = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkCreatePipelineLayout"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkCreatePipelineLayout".as_ptr())
+    if symbol.is_null() { return false }
     api.CreatePipelineLayout = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkCreateGraphicsPipelines"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkCreateGraphicsPipelines".as_ptr())
+    if symbol.is_null() { return false }
     api.CreateGraphicsPipelines = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkCreateBuffer"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkCreateBuffer".as_ptr())
+    if symbol.is_null() { return false }
     api.CreateBuffer = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkGetBufferMemoryRequirements"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkGetBufferMemoryRequirements".as_ptr())
+    if symbol.is_null() { return false }
     api.GetBufferMemoryRequirements = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkBindBufferMemory"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkBindBufferMemory".as_ptr())
+    if symbol.is_null() { return false }
     api.BindBufferMemory = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkMapMemory"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkMapMemory".as_ptr())
+    if symbol.is_null() { return false }
     api.MapMemory = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkResetCommandBuffer"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkResetCommandBuffer".as_ptr())
+    if symbol.is_null() { return false }
     api.ResetCommandBuffer = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkBeginCommandBuffer"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkBeginCommandBuffer".as_ptr())
+    if symbol.is_null() { return false }
     api.BeginCommandBuffer = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkCmdBeginRenderPass"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkCmdBeginRenderPass".as_ptr())
+    if symbol.is_null() { return false }
     api.CmdBeginRenderPass = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkCmdBindPipeline"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkCmdBindPipeline".as_ptr())
+    if symbol.is_null() { return false }
     api.CmdBindPipeline = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkCmdBindVertexBuffers"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkCmdBindVertexBuffers".as_ptr())
+    if symbol.is_null() { return false }
     api.CmdBindVertexBuffers = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkCmdDraw"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkCmdDraw".as_ptr())
+    if symbol.is_null() { return false }
     api.CmdDraw = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkCmdEndRenderPass"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkCmdEndRenderPass".as_ptr())
+    if symbol.is_null() { return false }
     api.CmdEndRenderPass = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkCmdCopyImageToBuffer"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkCmdCopyImageToBuffer".as_ptr())
+    if symbol.is_null() { return false }
     api.CmdCopyImageToBuffer = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkEndCommandBuffer"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkEndCommandBuffer".as_ptr())
+    if symbol.is_null() { return false }
     api.EndCommandBuffer = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkQueueSubmit"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkQueueSubmit".as_ptr())
+    if symbol.is_null() { return false }
     api.QueueSubmit = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkQueueWaitIdle"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkQueueWaitIdle".as_ptr())
+    if symbol.is_null() { return false }
     api.QueueWaitIdle = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkDeviceWaitIdle"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkDeviceWaitIdle".as_ptr())
+    if symbol.is_null() { return false }
     api.DeviceWaitIdle = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkDestroyBuffer"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkDestroyBuffer".as_ptr())
+    if symbol.is_null() { return false }
     api.DestroyBuffer = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkFreeMemory"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkFreeMemory".as_ptr())
+    if symbol.is_null() { return false }
     api.FreeMemory = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkDestroyFramebuffer"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkDestroyFramebuffer".as_ptr())
+    if symbol.is_null() { return false }
     api.DestroyFramebuffer = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkDestroyPipeline"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkDestroyPipeline".as_ptr())
+    if symbol.is_null() { return false }
     api.DestroyPipeline = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkDestroyPipelineLayout"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkDestroyPipelineLayout".as_ptr())
+    if symbol.is_null() { return false }
     api.DestroyPipelineLayout = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkDestroyShaderModule"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkDestroyShaderModule".as_ptr())
+    if symbol.is_null() { return false }
     api.DestroyShaderModule = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkDestroyRenderPass"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkDestroyRenderPass".as_ptr())
+    if symbol.is_null() { return false }
     api.DestroyRenderPass = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkDestroyImageView"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkDestroyImageView".as_ptr())
+    if symbol.is_null() { return false }
     api.DestroyImageView = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkDestroyImage"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkDestroyImage".as_ptr())
+    if symbol.is_null() { return false }
     api.DestroyImage = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkDestroyCommandPool"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkDestroyCommandPool".as_ptr())
+    if symbol.is_null() { return false }
     api.DestroyCommandPool = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkDestroyDevice"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkDestroyDevice".as_ptr())
+    if symbol.is_null() { return false }
     api.DestroyDevice = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkDestroyInstance"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkDestroyInstance".as_ptr())
+    if symbol.is_null() { return false }
     api.DestroyInstance = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkUnmapMemory"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkUnmapMemory".as_ptr())
+    if symbol.is_null() { return false }
     api.UnmapMemory = ffi_fn(symbol)
-    symbol = dl.symbol(library, cstr("vkCmdPipelineBarrier"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(library, c"vkCmdPipelineBarrier".as_ptr())
+    if symbol.is_null() { return false }
     api.CmdPipelineBarrier = ffi_fn(symbol)
     true
 }

@@ -1,11 +1,12 @@
 capability unsafe
 
 import std.dl as dl
+import std.ffi as ffi
 
 // SDL owns the window, input and final software blit. Vulkan supplies the pixels.
-@c_layout
+@repr(C)
 pub struct Window {
-    library: ptr,
+    library: *mut ffi.c_void,
     handle: ptr,
     id: u32,
     initialized: u32,
@@ -33,47 +34,47 @@ pub struct Window {
 }
 
 unsafe fn load(w: &mut Window) -> bool {
-    w.library = dl.open(cstr("libSDL2-2.0.so.0"), 2)
-    if w.library == ptr(0) { return false }
-    mut symbol := ptr(0)
-    symbol = dl.symbol(w.library, cstr("SDL_InitSubSystem"))
-    if symbol == ptr(0) { return false }
+    w.library = dl.open(c"libSDL2-2.0.so.0".as_ptr(), 2)
+    if w.library.is_null() { return false }
+    mut symbol := ffi.null_mut<ffi.c_void>()
+    symbol = dl.symbol(w.library, c"SDL_InitSubSystem".as_ptr())
+    if symbol.is_null() { return false }
     w.InitSubSystem = ffi_fn(symbol)
-    symbol = dl.symbol(w.library, cstr("SDL_QuitSubSystem"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(w.library, c"SDL_QuitSubSystem".as_ptr())
+    if symbol.is_null() { return false }
     w.QuitSubSystem = ffi_fn(symbol)
-    symbol = dl.symbol(w.library, cstr("SDL_CreateWindow"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(w.library, c"SDL_CreateWindow".as_ptr())
+    if symbol.is_null() { return false }
     w.CreateWindow = ffi_fn(symbol)
-    symbol = dl.symbol(w.library, cstr("SDL_DestroyWindow"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(w.library, c"SDL_DestroyWindow".as_ptr())
+    if symbol.is_null() { return false }
     w.DestroyWindow = ffi_fn(symbol)
-    symbol = dl.symbol(w.library, cstr("SDL_GetWindowSurface"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(w.library, c"SDL_GetWindowSurface".as_ptr())
+    if symbol.is_null() { return false }
     w.GetWindowSurface = ffi_fn(symbol)
-    symbol = dl.symbol(w.library, cstr("SDL_CreateRGBSurfaceFrom"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(w.library, c"SDL_CreateRGBSurfaceFrom".as_ptr())
+    if symbol.is_null() { return false }
     w.CreateRGBSurfaceFrom = ffi_fn(symbol)
-    symbol = dl.symbol(w.library, cstr("SDL_UpperBlitScaled"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(w.library, c"SDL_UpperBlitScaled".as_ptr())
+    if symbol.is_null() { return false }
     w.UpperBlitScaled = ffi_fn(symbol)
-    symbol = dl.symbol(w.library, cstr("SDL_UpdateWindowSurface"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(w.library, c"SDL_UpdateWindowSurface".as_ptr())
+    if symbol.is_null() { return false }
     w.UpdateWindowSurface = ffi_fn(symbol)
-    symbol = dl.symbol(w.library, cstr("SDL_FreeSurface"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(w.library, c"SDL_FreeSurface".as_ptr())
+    if symbol.is_null() { return false }
     w.FreeSurface = ffi_fn(symbol)
-    symbol = dl.symbol(w.library, cstr("SDL_PollEvent"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(w.library, c"SDL_PollEvent".as_ptr())
+    if symbol.is_null() { return false }
     w.PollEvent = ffi_fn(symbol)
-    symbol = dl.symbol(w.library, cstr("SDL_GetWindowSize"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(w.library, c"SDL_GetWindowSize".as_ptr())
+    if symbol.is_null() { return false }
     w.GetWindowSize = ffi_fn(symbol)
-    symbol = dl.symbol(w.library, cstr("SDL_GetWindowID"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(w.library, c"SDL_GetWindowID".as_ptr())
+    if symbol.is_null() { return false }
     w.GetWindowID = ffi_fn(symbol)
-    symbol = dl.symbol(w.library, cstr("SDL_SetSurfaceBlendMode"))
-    if symbol == ptr(0) { return false }
+    symbol = dl.symbol(w.library, c"SDL_SetSurfaceBlendMode".as_ptr())
+    if symbol.is_null() { return false }
     w.SetSurfaceBlendMode = ffi_fn(symbol)
     true
 }
@@ -102,7 +103,7 @@ pub unsafe fn open(w: &mut Window, title: string, width: i32, height: i32) -> bo
 pub unsafe fn close(w: &mut Window) {
     if w.handle != ptr(0) { w.DestroyWindow(w.handle) }
     if w.initialized != 0 { w.QuitSubSystem(32) }
-    if w.library != ptr(0) { closed := dl.close(w.library) }
+    if !w.library.is_null() { _ := dl.close(w.library) }
 }
 
 pub unsafe fn poll(w: &mut Window) {

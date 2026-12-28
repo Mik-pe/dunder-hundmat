@@ -22,14 +22,14 @@ pub fn sorted_checksum(input: [i32; 10]) -> i32 {
 }
 
 fn main() {
-    original := [9, 1, 8, 2, 7, 3, 6, 4, 5, 0]
+    original: [i32; 10] = [9, 1, 8, 2, 7, 3, 6, 4, 5, 0]
     print(sorted_checksum(original))
     print(original[0])
 }
 
 @test
 fn sorting_copies_its_input() {
-    original := [9, 1, 8, 2, 7, 3, 6, 4, 5, 0]
+    original: [i32; 10] = [9, 1, 8, 2, 7, 3, 6, 4, 5, 0]
     assert(sorted_checksum(original) == 45)
     assert(original[0] == 9)
 }

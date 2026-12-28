@@ -1,16 +1,17 @@
 capability unsafe
 
+import std.ffi as ffi
 import .api as vk
 import .sdl as sdl
 
-@c_layout
+@repr(C)
 pub struct Buffer {
     handle: ptr,
     memory: ptr,
     mapped: ptr,
 }
 
-@c_layout
+@repr(C)
 pub struct MemoryProperties {
     typeCount: u32,
     // 32 VkMemoryType entries, each propertyFlags followed by heapIndex.
@@ -21,17 +22,17 @@ pub struct MemoryProperties {
 
 // VkPhysicalDeviceProperties has a stable Vulkan 1.0 layout. Reserve aligned
 // space for its limits and sparse properties; only its deviceName is consumed.
-@c_layout
+@repr(C)
 pub struct Properties {
     apiVersion: u32, driverVersion: u32, vendorID: u32, deviceID: u32, deviceType: u32,
     deviceName: [u8; 256],
     rest: [u64; 128],
 }
 
-@c_layout
+@repr(C)
 pub struct Renderer {
     api: vk.Api,
-    loader: ptr,
+    loader: *mut ffi.c_void,
     instance: ptr,
     physical: ptr,
     device: ptr,

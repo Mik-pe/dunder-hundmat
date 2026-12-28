@@ -112,25 +112,25 @@ pub unsafe fn initialize(s: &mut metal.State) -> bool {
     if s.delegateClass != ptr(0) { return true }
     // Frameworks and the application live for the entire process. Delay their
     // loading until a valid open so headless callers can validate handles.
-    appkit := dl.open(ptr(c"/System/Library/Frameworks/AppKit.framework/AppKit".as_ptr()), 2)
-    if appkit == ptr(0) { return false }
-    quartz := dl.open(ptr(c"/System/Library/Frameworks/QuartzCore.framework/QuartzCore".as_ptr()), 2)
-    gpu := dl.open(ptr(c"/System/Library/Frameworks/Metal.framework/Metal".as_ptr()), 2)
-    clock := dl.symbol(quartz, ptr(c"CACurrentMediaTime".as_ptr()))
-    device := dl.symbol(gpu, ptr(c"MTLCreateSystemDefaultDevice".as_ptr()))
-    mode := dl.symbol(appkit, ptr(c"NSDefaultRunLoopMode".as_ptr()))
-    if quartz != ptr(0) && gpu != ptr(0) && clock != ptr(0) && device != ptr(0) && mode != ptr(0) {
+    appkit := dl.open(c"/System/Library/Frameworks/AppKit.framework/AppKit".as_ptr(), 2)
+    if appkit.is_null() { return false }
+    quartz := dl.open(c"/System/Library/Frameworks/QuartzCore.framework/QuartzCore".as_ptr(), 2)
+    gpu := dl.open(c"/System/Library/Frameworks/Metal.framework/Metal".as_ptr(), 2)
+    clock := dl.symbol(quartz, c"CACurrentMediaTime".as_ptr())
+    device := dl.symbol(gpu, c"MTLCreateSystemDefaultDevice".as_ptr())
+    mode := dl.symbol(appkit, c"NSDefaultRunLoopMode".as_ptr())
+    if !quartz.is_null() && !gpu.is_null() && !clock.is_null() && !device.is_null() && !mode.is_null() {
         s.delegateClass = register_delegate()
     }
     if s.delegateClass == ptr(0) {
-        if gpu != ptr(0) { _ := dl.close(gpu) }
-        if quartz != ptr(0) { _ := dl.close(quartz) }
+        if !gpu.is_null() { _ := dl.close(gpu) }
+        if !quartz.is_null() { _ := dl.close(quartz) }
         _ := dl.close(appkit)
         return false
     }
     s.now = ffi_fn(clock)
     s.createDevice = ffi_fn(device)
-    s.mode = load_ptr(mode)
+    s.mode = mode.cast<ptr>().read()
     s.rootPool = o.pool()
     s.application = o.get(o.get(o.class_named(c"NSApplication".as_ptr()), c"sharedApplication".as_ptr()), c"retain".as_ptr())
     _ := o.activation_policy(s.application, o.selector(c"setActivationPolicy:".as_ptr()), 0)

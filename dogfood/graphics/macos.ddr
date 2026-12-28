@@ -157,11 +157,11 @@ unsafe fn offscreen(width: i32, height: i32, vertices: &[]f32, text: &[]f32, atl
     red: f64, green: f64, blue: f64) -> PixelResult {
     if !fits_texture(width, height) { return pixel_error("offscreen dimensions are invalid") }
     if !valid_triangles(&vertices, 8) || !valid_triangles(&text, 12) { return pixel_error("invalid triangle list size") }
-    library := dl.open(ptr(c"/System/Library/Frameworks/Metal.framework/Metal".as_ptr()), 2)
-    if library == ptr(0) { return pixel_error("Metal framework is unavailable") }
+    library := dl.open(c"/System/Library/Frameworks/Metal.framework/Metal".as_ptr(), 2)
+    if library.is_null() { return pixel_error("Metal framework is unavailable") }
     defer { _ := dl.close(library) }
-    create := dl.symbol(library, ptr(c"MTLCreateSystemDefaultDevice".as_ptr()))
-    if create == ptr(0) { return pixel_error("Metal device entry point is unavailable") }
+    create := dl.symbol(library, c"MTLCreateSystemDefaultDevice".as_ptr())
+    if create.is_null() { return pixel_error("Metal device entry point is unavailable") }
     pool := objc.pool()
     defer { objc.drain(pool) }
     mut s: metal.State = zeroed()

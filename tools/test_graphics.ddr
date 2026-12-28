@@ -142,7 +142,7 @@ pub fn run_suite(compiler: string, root: string, live_graphics: bool) -> bool {
         return common.fail("Vulkan build on macOS was not cleanly rejected")
     }
     if !build_isolated(compiler, ["build", metal.clone(), "-o", unexpected.clone(), "--target", "arm64-linux"], work, true, &mut stderr) { return false }
-    if !text.contains(stderr, "requires the selected native platform") || sys.metadata(unexpected).ok {
+    if (!text.contains(stderr, "requires the selected native platform") && !text.contains(stderr, "has no @link binding for this target")) || sys.metadata(unexpected).ok {
         return common.fail("Metal build on Linux was not cleanly rejected")
     }
 

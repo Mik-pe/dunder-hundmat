@@ -4,11 +4,11 @@ import .layout as vk
 import .shader as shader
 import .state as state
 
-@c_layout
+@repr(C)
 struct Dependencies { before: vk.SubpassDependency, after: vk.SubpassDependency }
-@c_layout
+@repr(C)
 struct Stages { vertex: vk.PipelineShaderStageCreateInfo, fragment: vk.PipelineShaderStageCreateInfo }
-@c_layout
+@repr(C)
 struct Attributes { position: vk.VertexInputAttributeDescription, color: vk.VertexInputAttributeDescription }
 
 unsafe fn targets(r: &mut state.Renderer) -> bool {
@@ -84,7 +84,7 @@ pub unsafe fn setup(r: &mut state.Renderer) -> bool {
     stage.sType = 18
     stage.stage = 1
     stage.module = r.vertexShader
-    stage.pName = cstr("main")
+    stage.pName = ptr(c"main".as_ptr().addr())
     mut stages := Stages {vertex: stage, fragment: stage}
     stages.fragment.stage = 16
     stages.fragment.module = r.fragmentShader
